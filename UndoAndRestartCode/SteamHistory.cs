@@ -25,10 +25,11 @@ internal static partial class Journal
     static int syncSlot=-1;
     static long due;
     static bool dirty,connected;
-    internal static string SyncStatus {get;private set;}="本机历史";
+    private static string syncKey="local", syncTime="";
+    internal static string SyncStatus => syncKey=="synced" ? UndoText.Format(syncKey,syncTime) : UndoText.Get(syncKey);
     const int MaxBytes=32*1024*1024;
     static void ResetSync(){
-        syncSlot=-1;dirty=false;connected=false;due=0;SyncStatus="本机历史";
+        syncSlot=-1;dirty=false;connected=false;due=0;syncKey="local";
     }
     static string ReadBounded(StreamReader r){
         var sb=new StringBuilder();char[] chars=new char[8192];int n;
@@ -39,7 +40,7 @@ internal static partial class Journal
         return sb.ToString();
     }
     static void CloudError(Exception ex){
-        SyncStatus="Steam 云写入或读取失败 · 使用本机历史";
+        syncKey="cloud_error";
         MainFile.Logger.Warn("PreviousPlan Cloud: "+ex.Message);
     }
     static bool Link(string path)=>(File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0;
@@ -157,7 +158,7 @@ internal static partial class Journal
         syncSlot=slot;
         try{
             var store=Cloud(SaveManager.Instance);
-            if(store==null){SyncStatus="本机历史 · Steam 云未启用";return;}
+            if(store==null){syncKey="offline";return;}
             string key=RemoteKey(slot);
             var local=LocalIndex();
             if(store.FileExists(key)){
@@ -193,13 +194,13 @@ internal static partial class Journal
                 }
             }else dirty=local!=null;
             connected=true;due=System.Environment.TickCount64+15000;
-            SyncStatus=dirty?"Steam 云 · 待写入":"Steam 云 · 已连接";
+            syncKey=dirty?"pending":"online";
         }catch(Exception e){CloudError(e);}
     }
     static void MarkDirty(){
         if(!connected)return;
         if(!dirty)due=System.Environment.TickCount64+15000;
-        dirty=true;SyncStatus="Steam 云 · 待写入";
+        dirty=true;syncKey="pending";
     }
     internal static void PollCloud(){
         if(dirty && connected && System.Environment.TickCount64>=due && !Busy)FlushCloud();
@@ -210,13 +211,13 @@ internal static partial class Journal
         try{
             if(syncSlot!=SaveManager.Instance.CurrentProfileId)return;
             var store=Cloud(SaveManager.Instance);
-            if(store==null){SyncStatus="本机历史 · Steam 云未启用";return;}
+            if(store==null){syncKey="offline";return;}
             var data=LocalIndex() ?? throw new InvalidDataException("No readable history");
             var files=Referenced(data).ToDictionary(id=>id,id=>File.ReadAllBytes(BlobPath(id)));
             var content=JsonSerializer.SerializeToUtf8Bytes(new Bundle(Path.GetFileName(folder),data,files));
             if(content.Length>MaxBytes)throw new IOException("History exceeds size limit");
             store.WriteFile(RemoteKey(syncSlot),content);
-            dirty=false;SyncStatus="已写入 Steam 云存储 · "+DateTime.Now.ToString("HH:mm");
+            dirty=false;syncKey="synced";syncTime=DateTime.Now.ToString("HH:mm");
         }catch(Exception e){CloudError(e);}
     }
 }

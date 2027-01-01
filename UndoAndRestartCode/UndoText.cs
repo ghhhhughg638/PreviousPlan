@@ -95,7 +95,7 @@ internal static class UndoText
             $"Loaded undo UI language '{resolvedLanguage}' with {CurrentTexts.Count} localized entries.");
     }
 
-    private static string Get(string key)
+    internal static string Get(string key)
     {
         EnsureLoaded();
         if (CurrentTexts.TryGetValue(key, out string? localized))
@@ -112,7 +112,7 @@ internal static class UndoText
         return key;
     }
 
-    private static string Format(string key, params object[] args)
+    internal static string Format(string key, params object[] args)
     {
         return string.Format(CultureInfo.CurrentCulture, Get(key), args);
     }
@@ -181,6 +181,8 @@ internal static class UndoLocaleChangedPatch
     private static void Postfix(string language)
     {
         UndoText.Reload(language);
+        PlanUi.LanguageChanged();
+        TeamUi.LanguageChanged();
         ActionHistoryOverlay.Refresh();
     }
 }

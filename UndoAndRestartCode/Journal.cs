@@ -59,7 +59,7 @@ internal static partial class Journal
         {
             Paths.Add(Log.Take(Cursor+1).ToList());
             Active=Paths.Count-1;
-            PlanUi.Status($"已建立分支 {Active+1} · 原路线已保留");
+            PlanUi.Status(UndoText.Format("forked", Active+1));
         }
         Log.Add(p); Cursor=Log.Count-1; Revision++; Persist();
         MainFile.Logger.Info($"History {Cursor}: {p.Floor.Name} / {p.Title}");
@@ -82,13 +82,13 @@ internal static partial class Journal
         var json=beforeRoll; beforeRoll=null; queued=null; floor=null;
         if(json==null || room.IsPreFinished){if(matching) Rejoin("room"); return;}
         var name=room switch {
-            MerchantRoom=>"商店", EventRoom e=>e.CanonicalEvent.Title.GetFormattedText(),
-            CombatRoom=>room.RoomType.ToString() switch {"Boss"=>"首领战","Elite"=>"精英战",_=>"战斗"},
-            _=>room.RoomType.ToString() switch {"RestSite"=>"休息处","Treasure"=>"宝箱",_=>"房间"}
+            MerchantRoom=>UndoText.Get("shop"), EventRoom e=>e.CanonicalEvent.Title.GetFormattedText(),
+            CombatRoom=>room.RoomType.ToString() switch {"Boss"=>UndoText.Get("boss"),"Elite"=>UndoText.Get("elite"),_=>UndoText.Get("combat")},
+            _=>room.RoomType.ToString() switch {"RestSite"=>UndoText.Get("rest"),"Treasure"=>UndoText.Get("treasure"),_=>UndoText.Get("room")}
         };
         if(Rejoin("room")) return;
-        floor=new Floor($"第 {State!.TotalFloor} 层  ·  {name}",json,State.CurrentActIndex,Location());
-        Add(new(floor,"进入"+name,"room"));
+        floor=new Floor(UndoText.Format("floor", State!.TotalFloor, name),json,State.CurrentActIndex,Location());
+        Add(new(floor,UndoText.Format("enter",name),"room"));
     });
     static void SaveMap()
     {
@@ -98,7 +98,7 @@ internal static partial class Journal
         if(Current?.Kind=="map" && Current.Floor.Act==State.CurrentActIndex) return;
         queued=null;
         var json=JsonSerializationUtility.ToJson(R.ToSave(null));
-        Add(new(floor ?? new Floor("起点地图",json,State.CurrentActIndex,Location()),"地图 · 选择路线","map",Key:json));
+        Add(new(floor ?? new Floor(UndoText.Get("start_map"),json,State.CurrentActIndex,Location()),UndoText.Get("map_route"),"map",Key:json));
     }
     [HarmonyPostfix,HarmonyPatch(typeof(NMapScreen),nameof(NMapScreen.Open))]
     static void OpenMap(NMapScreen __instance,bool isOpenedFromTopBar) => Guard(()=>{
@@ -113,7 +113,7 @@ internal static partial class Journal
         if(Busy || !Solo || floor==null || State?.CurrentRoom is not EventRoom) return;
         var opt=__instance.GetLocalEvent().CurrentOptions[index];
         if(opt.IsLocked || opt.IsProceed) return;
-        Add(new(floor,$"选项 {index+1}  ·  {opt.Title.GetFormattedText()}","event",index,opt.TextKey));
+        Add(new(floor,UndoText.Format("option", index+1, opt.Title.GetFormattedText()),"event",index,opt.TextKey));
         _=WaitOption(__instance);
     });
     static async Task WaitOption(EventSynchronizer sync)
@@ -123,11 +123,19 @@ internal static partial class Journal
         catch(Exception e){MainFile.Logger.Warn(e.Message);}
         finally {working=Math.Max(0,working-1);}
     }
+    // New purchases use stable model IDs. Older histories match the original label.
+    static string ItemKey(MerchantEntry e)=>e switch {
+        MerchantCardEntry c when c.CreationResult?.Card is {} card=>"card:"+card.Id,
+        MerchantRelicEntry r when r.Model is {} relic=>"relic:"+relic.Id,
+        MerchantPotionEntry p when p.Model is {} potion=>"potion:"+potion.Id,
+        MerchantCardRemovalEntry=>"service:remove",
+        _=>Item(e)
+    };
     static string Item(MerchantEntry e)=>e switch {
-        MerchantCardEntry c=>c.CreationResult?.Card.Title ?? "卡牌",
-        MerchantRelicEntry r=>r.Model?.Title.GetFormattedText() ?? "遗物",
-        MerchantPotionEntry p=>p.Model?.Title.GetFormattedText() ?? "药水",
-        MerchantCardRemovalEntry=>"移除卡牌",_=>e.GetType().Name
+        MerchantCardEntry c=>c.CreationResult?.Card.Title ?? UndoText.Get("card"),
+        MerchantRelicEntry r=>r.Model?.Title.GetFormattedText() ?? UndoText.Get("relic"),
+        MerchantPotionEntry p=>p.Model?.Title.GetFormattedText() ?? UndoText.Get("potion"),
+        MerchantCardRemovalEntry=>UndoText.Get("remove"),_=>e.GetType().Name
     };
     [HarmonyPrefix,HarmonyPatch(typeof(MerchantSynchronizer),nameof(MerchantSynchronizer.PurchaseLocalEntry))]
     static void Purchase(MerchantEntry entry,out Point? __state)
@@ -136,7 +144,7 @@ internal static partial class Journal
         try {
             if(Busy || !Solo || floor==null || State?.CurrentRoom is not MerchantRoom || entry.Id==null)return;
             string label=Item(entry);
-            __state=new(floor,$"{label}  ·  {entry.Cost} 金币","buy",(int)entry.Id,label,Price:entry.Cost);
+            __state=new(floor,UndoText.Format("purchase", label, entry.Cost),"buy",(int)entry.Id,ItemKey(entry),Price:entry.Cost);
             working++;
         }catch(Exception e){MainFile.Logger.Warn(e.Message);}
     }
@@ -158,11 +166,11 @@ internal static partial class Journal
         if(Busy || !Solo || floor==null || LastChance.Active) return;
         queued=null;
         string? text=action switch {
-            PlayCardAction a=>"打出  "+(a.NetCombatCard.ToCardModelOrNull()?.Title ?? a.CardModelId.Entry),
-            UsePotionAction=>"使用药水", DiscardPotionGameAction=>"丢弃药水",
-            EndPlayerTurnAction=>"结束回合", _=>null
+            PlayCardAction a=>UndoText.Format("played",a.NetCombatCard.ToCardModelOrNull()?.Title ?? a.CardModelId.Entry),
+            UsePotionAction=>UndoText.Get("use_potion"), DiscardPotionGameAction=>UndoText.Get("discard_potion"),
+            EndPlayerTurnAction=>UndoText.Get("end_turn"), _=>null
         };
-        if(text!=null) queued=new(floor,$"第 {UndoRedoManager.CurrentPlayerTurnNumber()} 回合  ·  {text}","fight",Action:action.ToNetAction());
+        if(text!=null) queued=new(floor,UndoText.Format("turn_action", UndoRedoManager.CurrentPlayerTurnNumber(), text),"fight",Action:action.ToNetAction());
     });
     internal static void Captured(CombatSnapshot snap)=>Guard(()=>{
         if(!Busy && queued!=null && queued.Floor==floor) {Add(queued);queued=null;}
@@ -188,7 +196,7 @@ internal static partial class Journal
     {
         if(branch<0)branch=Active;
         if(!CanBrowse || Locked || branch>=Paths.Count || target<0 || target>=Paths[branch].Count) {
-            PlanUi.Status("请等待当前操作结束"); return false;
+            PlanUi.Status(UndoText.Get("wait")); return false;
         }
         PlanUi.Close(target>Cursor && branch==Active?1:-1);
         ActionHistoryOverlay.CloseForJump();
@@ -198,7 +206,7 @@ internal static partial class Journal
     {
         ulong end=Time.GetTicksMsec()+30000;
         while(!ready()){
-            if(!Solo || Time.GetTicksMsec()>end) throw new TimeoutException("未能等到可操作状态");
+            if(!Solo || Time.GetTicksMsec()>end) throw new TimeoutException(UndoText.Get("timeout"));
             await GodotFrames.NextProcessFrameAsync();
         }
     }
@@ -211,55 +219,55 @@ internal static partial class Journal
             var p=Log[target];
             bool map=p.Kind=="map";
             int start=map?target:Log.FindIndex(x=>ReferenceEquals(x.Floor,p.Floor) && x.Kind=="room");
-            if(start<0) throw new InvalidOperationException("缺少楼层起点");
+            if(start<0) throw new InvalidOperationException(UndoText.Get("missing_start"));
             var data=JsonSerializationUtility.FromJson<SerializableRun>(map?p.Key:p.Floor.Json);
-            if(!data.Success || data.SaveData==null) throw new InvalidOperationException("无法读取记录");
+            if(!data.Success || data.SaveData==null) throw new InvalidOperationException(UndoText.Get("read_error"));
             RestoreMapFlags(map?p.Key:p.Floor.Json,data.SaveData);
-            PlanUi.Status($"正在返回第 {p.Floor.Act+1} 幕 · {p.Floor.Name}");
+            PlanUi.Status(UndoText.Format("return_act", p.Floor.Act+1, p.Floor.Name));
             floor=p.Floor; Cursor=start; queued=null; beforeRoll=null; matching=false; started=true;
             Loading=data.SaveData;
             try {await FloorRestartService.DoQuickRestart(data.SaveData,map);} finally {Loading=null;}
-            if(!Solo) throw new InvalidOperationException("已离开本局");
+            if(!Solo) throw new InvalidOperationException(UndoText.Get("left_run"));
             if(!map && State?.CurrentRoom is MerchantRoom) NMerchantRoom.Instance?.OpenInventory();
             await GodotFrames.NextProcessFrameAsync();
             if(!map && State?.CurrentRoom is CombatRoom) await Until(Ready);
             LinkLive();
             for(int i=start+1;i<=target;i++){
                 var op=Log[i];
-                PlanUi.Status($"回放 {i-start}/{target-start}  ·  {op.Title}");
+                PlanUi.Status(UndoText.Format("replay", i-start, target-start, op.Title));
                 if(op.Kind=="map")continue;
                 if(op.Kind=="event"){
                     var sync=R.EventSynchronizer;
                     var options=sync.GetLocalEvent().CurrentOptions;
                     if(op.Slot>=options.Count || options[op.Slot].TextKey!=op.Key || options[op.Slot].IsLocked)
-                        throw new InvalidOperationException("事件选项已变化");
+                        throw new InvalidOperationException(UndoText.Get("event_changed"));
                     sync.ChooseLocalOption(op.Slot);
                     await sync.AwaitPendingOptionTasks();
                 }else if(op.Kind=="buy"){
                     var shop=R.MerchantSynchronizer;
                     var item=shop.GetLocalInventory().AllEntries.FirstOrDefault(e=>e.Id==(uint)op.Slot);
-                    if(item==null || !item.IsStocked || Item(item)!=op.Key || !item.EnoughGold || item.Cost!=op.Price)
-                        throw new InvalidOperationException("商品或价格已变化");
-                    if(!await shop.PurchaseLocalEntry(item)) throw new InvalidOperationException("购买未完成");
-                    if(State!.Players[0].Gold!=op.Gold) throw new InvalidOperationException("金币与记录不同");
+                    if(item==null || !item.IsStocked || (ItemKey(item)!=op.Key && Item(item)!=op.Key) || !item.EnoughGold || item.Cost!=op.Price)
+                        throw new InvalidOperationException(UndoText.Get("item_changed"));
+                    if(!await shop.PurchaseLocalEntry(item)) throw new InvalidOperationException(UndoText.Get("buy_failed"));
+                    if(State!.Players[0].Gold!=op.Gold) throw new InvalidOperationException(UndoText.Get("gold_changed"));
                 }else if(op.Action!=null){
                     await Until(Ready);
                     var action=op.Action.ToGameAction(State!.Players[0]);
                     int turn=UndoRedoManager.CurrentPlayerTurnNumber();
                     R.ActionQueueSynchronizer.RequestEnqueue(action);
                     await Until(()=>action.State is GameActionState.Finished or GameActionState.Canceled || LastChance.Active);
-                    if(action.State!=GameActionState.Finished || action.Exception!=null || LastChance.Active) throw new InvalidOperationException("动作已取消");
+                    if(action.State!=GameActionState.Finished || action.Exception!=null || LastChance.Active) throw new InvalidOperationException(UndoText.Get("canceled"));
                     await Until(()=>Ready() && (action is not EndPlayerTurnAction || UndoRedoManager.CurrentPlayerTurnNumber()!=turn));
-                }else throw new InvalidOperationException("不支持此记录");
+                }else throw new InvalidOperationException(UndoText.Get("unsupported"));
                 await GodotFrames.NextProcessFrameAsync();
                 Cursor=i; LinkLive();
             }
-            PlanUi.Status("已返回  "+p.Title);
+            PlanUi.Status(UndoText.Format("returned",p.Title));
         }catch(Exception e){
             if(!started){Active=oldActive;Cursor=old;floor=oldFloor;}
             else if(!Solo){ResetPaths();floor=null;Cursor=-1;}
             else if(Current==null) Cursor=old;
-            PlanUi.Status("回溯中止  ·  "+e.Message); MainFile.Logger.Error("Journal restore: "+e);
+            PlanUi.Status(UndoText.Format("stopped",e.Message)); MainFile.Logger.Error("Journal restore: "+e);
         }finally{
             Busy=false;Revision++; if(started && Solo)Persist(); ActionHistoryOverlay.Refresh();
         }
@@ -270,7 +278,7 @@ internal static partial class Journal
     }
     static bool Ready()
     {
-        if(LastChance.Active) throw new InvalidOperationException("回放进入濒死状态");
+        if(LastChance.Active) throw new InvalidOperationException(UndoText.Get("lethal"));
         return CombatManager.Instance.IsInProgress && !CombatManager.Instance.PlayerActionsDisabled &&
             CombatManager.Instance.DebugOnlyGetState()?.CurrentSide==CombatSide.Player &&
             R.ActionExecutor.CurrentlyRunningAction==null && R.ActionQueueSet.IsEmpty && UndoRedoManager.CurrentSnapshotIndex>=0;

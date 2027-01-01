@@ -145,9 +145,9 @@ internal static class Team
     }
     internal static void Observe(GameAction a,string why)
     {
-        try{action=a is PlayCardAction card?card.NetCombatCard.ToCardModelOrNull()?.Title??"出牌":
-            why switch{"UsePotionAction"=>"使用药水","DiscardPotionGameAction"=>"丢弃药水",_=>"回合开始"};}
-        catch{action="行动";}
+        try{action=a is PlayCardAction card?card.NetCombatCard.ToCardModelOrNull()?.Title??UndoText.Get("play"):
+            why switch{"UsePotionAction"=>UndoText.Get("use_potion"),"DiscardPotionGameAction"=>UndoText.Get("discard_potion"),_=>UndoText.Get("turn_start")};}
+        catch{action=UndoText.Get("action");}
     }
     static ulong LiveStamp()=>((ulong)R.ChecksumTracker.NextId<<32) |
         R.ChecksumTracker.GenerateChecksum(NetFullCombatState.FromRun(R.DebugOnlyGetState()!,null));
@@ -184,7 +184,7 @@ internal static class Team
             if(Cursor<0 || History[Cursor].Hash!=hash){
                 var snap=CombatSnapshot.Capture(s!,"team");
                 History.RemoveRange(Cursor+1,History.Count-Cursor-1);
-                History.Add(new(hash,marker.Value.Item1,$"回合 {s!.RoundNumber}   {(action==""?"可操作":action)}",snap));
+                History.Add(new(hash,marker.Value.Item1,UndoText.Format("turn_action",s!.RoundNumber,action==""?UndoText.Get("ready"):action),snap));
                 if(History.Count>40)History.RemoveAt(0);
                 Cursor=History.Count-1;Revision++;
             }
@@ -194,13 +194,13 @@ internal static class Team
     static void Fault(Exception e)
     {
         MainFile.Logger.Error("Team history: "+e);broken=true;Idle=false;Revision++;
-        PlanUi.Status("本场回溯已停用，请检查队伍状态");
+        PlanUi.Status(UndoText.Get("team_fault"));
     }
     internal static bool Step(int dir)=>Jump(Cursor+dir);
     internal static bool Jump(int index)
     {
         if(!Can || Busy || !Idle || index<0 || index>=History.Count || index==Cursor){
-            PlanUi.Status(!Connected?"等待全员连接":!Can?"需要房主授权":"当前无法回溯，请等待全员可操作");return true;
+            PlanUi.Status(!Connected?UndoText.Get("waiting"):!Can?UndoText.Get("permission"):UndoText.Get("not_ready"));return true;
         }
         var p=new PlanPacket{Op=PlanPacket.Code.Request,Hash=History[Cursor].Hash,Sequence=Stamp().Item1,
             Mask=LiveStamp(),Target=History[index].Hash,TargetSequence=History[index].Sequence};
@@ -221,7 +221,7 @@ internal static class Team
     static void Begin(PlanPacket p)
     {
         p.Serial=++serial;p.Op=PlanPacket.Code.Prepare;
-        if(!TryLock(p)){PlanUi.Status("战斗已变化或没有共同记录");net!.SendMessage(new PlanPacket{Op=PlanPacket.Code.Denied});return;}
+        if(!TryLock(p)){PlanUi.Status(UndoText.Get("no_common"));net!.SendMessage(new PlanPacket{Op=PlanPacket.Code.Denied});return;}
         net!.SendMessage(p);
     }
     static void Send(PlanPacket.Code code)=>net!.SendMessage(new PlanPacket{Op=code,Serial=op!.Packet.Serial});
@@ -251,7 +251,7 @@ internal static class Team
             if(p.Op==PlanPacket.Code.Policy && p.Serial<=2){
                 Policy=(int)p.Serial;Grants=p.Mask;Connected=p.Hash==1 && Full();Revision++;return;
             }
-            if(p.Op==PlanPacket.Code.Denied){PlanUi.Status("房主未批准或战斗状态已变化");return;}
+            if(p.Op==PlanPacket.Code.Denied){PlanUi.Status(UndoText.Get("denied"));return;}
             if(p.Op==PlanPacket.Code.Prepare && p.Serial>seen){
                 seen=p.Serial;
                 if(TryLock(p))Send(PlanPacket.Code.Ready);
@@ -303,7 +303,7 @@ internal static class Team
     static void Finish()
     {
         Cursor=History.IndexOf(op!.To);marker=Stamp();action="";
-        Release(op);PlanUi.Status("全队已回溯 · "+History[Cursor].Text);
+        Release(op);PlanUi.Status(UndoText.Format("team_done",History[Cursor].Text));
     }
     static void Abort(bool notify=true)
     {
@@ -317,7 +317,7 @@ internal static class Team
     {
         try{
             if(m.Applied && combat==CombatManager.Instance.DebugOnlyGetState())await Restore(m,m.From);
-            PlanUi.Status("回溯取消 · 请等待全员就绪并选择共同记录");
+            PlanUi.Status(UndoText.Get("team_abort"));
         }catch(Exception e){Fault(e);}
         finally{if(m==op)Release(m);}
     }

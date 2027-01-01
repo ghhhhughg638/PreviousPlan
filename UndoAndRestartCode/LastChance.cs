@@ -159,20 +159,20 @@ internal static class LastChance
             box.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
             box.GrowHorizontal = box.GrowVertical = Control.GrowDirection.Both;
             box.AddThemeConstantOverride("separation",18);
-            var title = new Label {Text="上一步计划",HorizontalAlignment=HorizontalAlignment.Center};
+            var title = new Label {Text=UndoText.Get("mod_title"),HorizontalAlignment=HorizontalAlignment.Center};
             UiStyle.ApplyGameFont(title,FontType.Bold);
             title.AddThemeFontSizeOverride("font_size",42);
             title.AddThemeColorOverride("font_color",new Color("ffda89"));
             box.AddChild(title);
-            Button Add(string text) {
+            Button Add(string text, bool primary=false) {
                 var b = new Button {Text=text,CustomMinimumSize=new Vector2(460,66),FocusMode=Control.FocusModeEnum.None};
                 UiStyle.ApplyGameFont(b,FontType.Bold);
                 b.AddThemeFontSizeOverride("font_size",24);
-                PlanUi.Style(b,text.StartsWith("等待")); box.AddChild(b); return b;
+                PlanUi.Style(b,primary); box.AddChild(b); return b;
             }
-            var back = Add("等待战斗动作结束…");
+            var back = Add(UndoText.Get("wait_combat"),true);
             back.Disabled=true;
-            var end = Add("接受死亡，结束本局");
+            var end = Add(UndoText.Get("accept_death"));
             PlanUi.Reveal(box);
             bool undo=false;
             back.Pressed += ()=>undo=true;
@@ -187,13 +187,13 @@ internal static class LastChance
                     idle++;
                 else idle=0;
                 back.Disabled = idle<5;
-                back.Text=back.Disabled ? "等待战斗动作结束…" : "上一步 · 回到致命操作前";
+                back.Text=back.Disabled ? UndoText.Get("wait_combat") : UndoText.Get("revive");
             }
             if (!Current()) return;
             if (undo && !accept)
             {
                 end.Disabled=back.Disabled=true;
-                back.Text="正在回溯…";
+                back.Text=UndoText.Get("restoring");
                 ReflectionUtil.SetRequiredField(turn,"<IsInProgress>k__BackingField",true);
                 try {
                     await UndoRedoManager.Revive(state,index);
@@ -201,7 +201,7 @@ internal static class LastChance
                     return;
                 } catch(Exception ex) {
                     MainFile.Logger.Error($"PreviousPlan restore failed: {ex}");
-                    back.Text="回溯失败，请查看日志";
+                    back.Text=UndoText.Get("restore_error");
                     end.Disabled=false;
                     while (!accept && Current()) await GodotFrames.NextProcessFrameAsync();
                 }

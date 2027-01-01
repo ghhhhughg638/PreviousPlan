@@ -59,7 +59,7 @@ internal static partial class Journal
     static void Report(Exception e)
     {
         MainFile.Logger.Warn("History file: "+e);
-        if(!warned)PlanUi.Status("历史文件读写失败 · 详见日志");
+        if(!warned)PlanUi.Status(UndoText.Get("io_error"));
         warned=true;
     }
     [HarmonyPostfix,HarmonyPatch(typeof(RunManager),nameof(RunManager.Launch))]
@@ -98,7 +98,7 @@ internal static partial class Journal
             int at=Paths[id].FindLastIndex(p=>p.Kind==kind && p.Floor.Location==loc);
             if(at<0)continue;
             Active=id; Cursor=at;floor=Current!.Floor;Revision++;
-            PlanUi.Status($"已读取 {Paths.Count} 条路线 · 在历史分支中恢复上次位置");
+            PlanUi.Status(UndoText.Format("loaded", Paths.Count));
             return true;
         }
         Cursor=-1;

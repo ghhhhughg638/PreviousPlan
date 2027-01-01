@@ -79,7 +79,7 @@ internal static class ModSettingsPanelPatch
             UndoText.EnableScreenButtons,
             savedEnableScreenButtons);
         bool savedMotion = UndoAndRestartConfig.HistoryAnimations;
-        Button motionToggle = CreateToggleButton("回溯动画", savedMotion);
+        Button motionToggle = CreateToggleButton(UndoText.Get("motion"), savedMotion);
         motionToggle.CustomMinimumSize = new Vector2(146,30);
         Button restartButtonToggle = CreateToggleButton(
             UndoText.EnableRestartButton,

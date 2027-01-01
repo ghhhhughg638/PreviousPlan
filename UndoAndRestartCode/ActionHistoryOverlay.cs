@@ -23,6 +23,7 @@ internal static class ActionHistoryOverlay
     private static PanelContainer? _panel;
     private static ScrollContainer? _scroll;
     private static VBoxContainer? _content;
+    private static Label _title = null!;
     private static Label _progress = null!;
     private static bool _isOpen;
 
@@ -63,7 +64,7 @@ internal static class ActionHistoryOverlay
         _tabButton = new Button
         {
             Name = "UndoAndRestartActionHistoryTab",
-            Text = "动作列表",
+            Text = UndoText.Get("action_history"),
             CustomMinimumSize = new Vector2(108f, 43f),
             FocusMode = Control.FocusModeEnum.None,
             MouseFilter = Control.MouseFilterEnum.Stop,
@@ -168,6 +169,7 @@ internal static class ActionHistoryOverlay
             return;
         }
 
+        _title.Text=_tabButton.Text=UndoText.ActionHistory;
         _tabButton.Visible = !_isOpen;
         _panel.Visible = _isOpen;
 
@@ -182,7 +184,7 @@ internal static class ActionHistoryOverlay
         int cursor = UndoRedoManager.CurrentSnapshotIndex;
         var (current,total) = StepCounter.CombatProgress(entries,cursor);
         _progress.Text = $"{current} / {total}";
-        var branches=new Button{Text=$"历史分支  ·  {Journal.Active+1} / {Journal.Paths.Count}"};
+        var branches=new Button{Text=UndoText.Format("branch_count", Journal.Active+1, Journal.Paths.Count)};
         PlanUi.Style(branches);UiStyle.ApplyGameFont(branches,FontType.Bold);
         branches.AddThemeFontSizeOverride("font_size",18);
         branches.Pressed+=()=>{CloseForJump(); PlanUi.ShowBranches();};
@@ -278,7 +280,7 @@ internal static class ActionHistoryOverlay
     {
         // The header stays pinned while the action grid scrolls.
         var header = new Control { CustomMinimumSize = new Vector2(0,52) };
-        var title = new Label { Text="动作列表", HorizontalAlignment=HorizontalAlignment.Center };
+        var title = _title = new Label { Text=UndoText.Get("action_history"), HorizontalAlignment=HorizontalAlignment.Center };
         title.AddThemeFontSizeOverride("font_size",20);
         title.AddThemeColorOverride("font_color",new Color("e6d6b0"));
         UiStyle.ApplyGameFont(title,FontType.Bold);

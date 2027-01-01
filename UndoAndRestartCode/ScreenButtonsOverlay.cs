@@ -77,8 +77,8 @@ internal static class ScreenButtonsOverlay
             }
 
             _layer.Visible = true;
-            _undoButton.TooltipText = UndoText.InputUndo;
-            _redoButton.TooltipText = UndoText.InputRedo;
+            _undoButton.Text = _undoButton.TooltipText = UndoText.InputUndo;
+            _redoButton.Text = _redoButton.TooltipText = UndoText.InputRedo;
             int cursor = UndoRedoManager.CurrentSnapshotIndex;
             var progress = StepCounter.CombatProgress(UndoRedoManager.GetActionEntries(),cursor);
             _counter.Set(progress.current,progress.total);
@@ -230,7 +230,7 @@ internal static class ScreenButtonsOverlay
         };
 
         {
-            button.Text = isUndo ? "上一步" : "下一步";
+            button.Text = isUndo ? UndoText.Get("input_undo") : UndoText.Get("input_redo");
             UiStyle.ApplyGameFont(button, FontType.Bold);
             button.AddThemeFontSizeOverride("font_size", 21);
             PlanUi.Style(button);

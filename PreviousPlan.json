@@ -1,9 +1,9 @@
 {
   "id": "PreviousPlan",
-  "name": "上一步计划",
-  "author": "本地定制 · 基于 yuudong2 的 Undo And Restart",
-  "description": "多人联机回溯（实验性功能） · 全员需启用同版，默认仅房主操作，可授权全员或指定成员。单人支持跨幕、分支、死亡回溯、商店与事件撤销、当前局历史和 Steam 云同步。",
-  "version": "1.4.4",
+  "name": "上一步计划 | PreviousPlan",
+  "author": "ghhhhughg638 · Based on Undo And Restart by yuudong2",
+  "description": "撤销、重做、历史分支与跨幕回溯。多人联机为实验性功能。\nUndo, redo and revisit earlier Acts. Multiplayer rewind is experimental.\n简体中文 · 繁體中文 · English · 日本語 · 한국어",
+  "version": "1.4.5",
   "min_game_version": "0.115.0",
   "has_pck": false,
   "has_dll": true,

@@ -64,10 +64,10 @@ internal static class MultiplayerNotice
             var modals=NModalContainer.Instance;
             if(modals==null || modals.OpenModal!=null)return false;
             LocManager.Instance.GetTable(Table).MergeWith(new Dictionary<string,string>{
-                [Title]="上一步计划 · 实验性功能",
-                [Body]="多人回溯可能导致不同步或掉线。\n建议先用新对局体验。\n\n全员需启用同一版本的模组。\n默认仅房主可操作，也可授权队友。\n每次回溯都会影响全队。",
-                ["PREVIOUS_PLAN_EXPERIMENTAL.cancel"]="取消",
-                [Continue]="继续联机"
+                [Title]=UndoText.Get("notice_title"),
+                [Body]=UndoText.Get("notice_body"),
+                ["PREVIOUS_PLAN_EXPERIMENTAL.cancel"]=UndoText.Get("cancel"),
+                [Continue]=UndoText.Get("continue")
             });
             popup=NGenericPopup.Create();
             if(popup==null)return false;
