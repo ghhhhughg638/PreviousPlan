@@ -3,10 +3,10 @@
     <TargetFramework>net9.0</TargetFramework>
     <ImplicitUsings>true</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>1.5.2</Version>
+    <Version>1.5.3</Version>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
-    <AssemblyName>PreviousPlan</AssemblyName>
+    <AssemblyName>PreviousPlan.Main</AssemblyName>
     <RootNamespace>UndoAndRestartCode</RootNamespace>
     <Sts2InstallDir Condition="'$(Sts2InstallDir)' == '' and '$(STS2_INSTALL_DIR)' != ''">$(STS2_INSTALL_DIR)</Sts2InstallDir>
     <Sts2InstallDir Condition="'$(Sts2InstallDir)' == ''">D:\Games\Steam\steamapps\common\Slay the Spire 2</Sts2InstallDir>

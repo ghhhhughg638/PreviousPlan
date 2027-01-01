@@ -29,15 +29,6 @@ internal sealed class CombatVisualSnapshot
         return snapshot;
     }
 
-    /// <summary>
-    /// The node's own "interaction allowed" flag at capture time. Since 0.113 the
-    /// game keeps it on the node (flee, reattach, scripted toggles), not on the model.
-    /// </summary>
-    public bool? InteractionAllowed(Creature creature) =>
-        creature.CombatId is uint id && _creatures.TryGetValue(id, out CreatureVisualState? state)
-            ? state.InteractionAllowed
-            : null;
-
     public void Restore(IEnumerable<Creature> creatures)
     {
         foreach (Creature creature in creatures)
@@ -68,8 +59,6 @@ internal sealed class CombatVisualSnapshot
         private readonly List<AnimationTrackState> _tracks = new();
         private readonly FormVfxState _formVfx = FormVfxState.Empty;
 
-        public bool? InteractionAllowed { get; }
-
         private CreatureVisualState(NCreature? node, Creature creature)
         {
             if (node == null || !GodotObject.IsInstanceValid(node))
@@ -78,7 +67,6 @@ internal sealed class CombatVisualSnapshot
             }
 
             _position = node.Position;
-            InteractionAllowed = ReflectionUtil.Field(node.GetType(), "_interactionAllowed")?.GetValue(node) as bool?;
             if (ReflectionUtil.Field(node.GetType(), "_tempScale")?.GetValue(node) is float tempScale)
             {
                 _tempScale = tempScale;
@@ -234,10 +222,10 @@ internal sealed class CombatVisualSnapshot
             }
 
             // Osty derives its presentation scale from its restored model size and
-            // does not update NCreature._tempScale in ScaleAndPositionOsty.
+            // does not update NCreature._tempScale in OstyScaleToSize.
             if (creature.Monster is Osty)
             {
-                node.ScaleAndPositionOsty(creature.MaxHp, 0.0);
+                node.OstyScaleToSize(creature.MaxHp, 0.0);
                 return;
             }
 
@@ -350,7 +338,7 @@ internal sealed class CombatVisualSnapshot
 
             bool showStateDisplay = creature.IsAlive &&
                                     (!creature.IsMonster ||
-                                     creature.Monster?.IsInteractable != false);
+                                     creature.Monster?.IsHealthBarVisible != false);
             Node? stateDisplay = ReflectionUtil.GetField<Node>(node, "_stateDisplay");
             if (stateDisplay is CanvasItem canvas)
             {

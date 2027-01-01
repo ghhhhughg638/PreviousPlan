@@ -61,7 +61,7 @@ internal static class LastChance
     private static object? pending;
     public static bool Active => pending != null;
     static MethodBase TargetMethod() => typeof(CreatureCmd).GetMethod("Kill",
-        new[]{typeof(IReadOnlyCollection<Creature>),typeof(CardModel),typeof(bool)})!
+        new[]{typeof(IReadOnlyCollection<Creature>),typeof(bool)})!
         .GetCustomAttribute<AsyncStateMachineAttribute>()!.StateMachineType
         .GetMethod("MoveNext",BindingFlags.NonPublic|BindingFlags.Public|BindingFlags.Instance)!;
 
@@ -83,7 +83,7 @@ internal static class LastChance
         var state = cm.DebugOnlyGetState();
         var run = RunManager.Instance;
         if (state == null || !cm.IsAboutToLose || !run.IsSingleplayerOrFakeMultiplayer ||
-            state.Players.Count != 1 || run.IsAbandoned || run.HasRunEnded || run.IsCleaningUp || NRun.Instance == null) return true;
+            state.Players.Count != 1 || run.IsAbandoned || RoomLifecycle.Ended || run.IsCleaningUp || NRun.Instance == null) return true;
         var turn = CombatRuntimeStateCleanup.GetCurrentTurnState(state);
         if (turn == null) return true;
         if (pending == turn) return false;
@@ -146,7 +146,7 @@ internal static class LastChance
         CanvasLayer? layer = null;
         var run = RunManager.Instance;
         bool Current() => CombatRuntimeStateCleanup.GetCurrentTurnState(state)==turn &&
-            !run.IsAbandoned && !run.HasRunEnded && !run.IsCleaningUp && NRun.Instance != null;
+            !run.IsAbandoned && !RoomLifecycle.Ended && !run.IsCleaningUp && NRun.Instance != null;
         bool accept = false;
         try
         {

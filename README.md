@@ -4,7 +4,7 @@
 
 **[Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3867687512)**　·　**[下载最新版安装包](https://github.com/ghhhhughg638/PreviousPlan/releases/latest)**　·　[安装与使用](#安装)　·　[多人联机](#多人联机)
 
-适配 Windows 版 Slay the Spire 2 **v0.115.0**。游戏更新或其他模组改变战斗逻辑后，回溯可能失效。建议先备份存档。
+支持《杀戮尖塔 2》**v0.111.1 至 v0.115.0**。已在正式版 v0.111.1 和测试版 v0.115.0 实测，两个分支共用同一个安装包。游戏更新或其他模组改变战斗逻辑后，回溯可能失效。建议先备份存档。
 
 ![战斗中的动作列表、撤销按钮和计数器](docs/previousplan/history.png)
 
@@ -21,6 +21,7 @@
 mods/
 └── PreviousPlan/
     ├── PreviousPlan.dll
+    ├── PreviousPlan.Beta.dll
     ├── PreviousPlan.json
     └── language/
 ```
@@ -64,12 +65,14 @@ mods/
 需要支持 .NET 9 的 SDK，以及本机已安装的游戏。在仓库根目录用 PowerShell 运行以下命令，按实际位置修改游戏路径。
 
 ```powershell
-./tools/build-previousplan.ps1 -GameDir 'D:\SteamLibrary\steamapps\common\Slay the Spire 2'
+./tools/build-previousplan.ps1 -BetaDll './v1.5.2/PreviousPlan/PreviousPlan.dll' -GameDir 'D:\SteamLibrary\steamapps\common\Slay the Spire 2'
 ```
 
 安装包输出到 `artifacts/`。本分支的入口项目是 `PreviousPlan.csproj`，原项目的构建脚本和文档仅供参考。
 
 ## 来源
+
+双版本构建请使用正式版游戏目录，并将 [v1.5.2 安装包](https://github.com/ghhhhughg638/PreviousPlan/releases/tag/v1.5.2) 解压到项目外的目录，按实际路径传入 `-BetaDll`。测试版沿用该版本的原始 DLL，正式版战斗适配参考了上游 [release-0.111](https://github.com/yuudong123/Sts2UndoAndRestart/tree/3225e32e8d8ae8307eb0f8bfc83e822b94f25436)。
 
 本项目基于 yuudong2 的 [Undo And Restart](https://github.com/yuudong123/Sts2UndoAndRestart/tree/dba2bf194a4b81dd5896be212f781e725037d6c6) 0.115.0.4 开发，保留上游 Git 历史。感谢原作者的战斗快照和撤销实现。
 

@@ -1,6 +1,3 @@
-using MegaCrit.Sts2.Core.Nodes.Vfx;
-using MegaCrit.Sts2.Core.Models.Powers;
-using MegaCrit.Sts2.Core.Entities.FoolArrows;
 using System.Collections;
 using System.Reflection;
 using Godot;
@@ -369,11 +366,6 @@ internal sealed class CombatSnapshot
             playerState.RestorePiles();
         }
 
-        foreach (PlayerState playerState in _players.Values)
-        {
-            playerState.RestoreArrows();
-        }
-
         // Captured cards already got their own state back in RestoreModels. That includes cards in no pile:
         // a deck card stolen by Thieving Hopper has to keep its owner to be returned as a reward.
         foreach (CardModel card in liveCards.Where(card => !_models.ContainsKey(card)))
@@ -396,8 +388,6 @@ internal sealed class CombatSnapshot
         card.InvokeEnergyCostChanged();
         ReflectionUtil.GetField<Action>(card, "StarCostChanged")?.Invoke();
         ReflectionUtil.GetField<Action>(card, "KeywordsChanged")?.Invoke();
-        // 0.113: extra replays this turn are shown on the card.
-        ReflectionUtil.GetField<Action>(card, "ReplayCountChanged")?.Invoke();
     }
 
     private void RestoreHistory()
@@ -423,7 +413,6 @@ internal sealed class CombatSnapshot
         RefreshPotionUi();
         RefreshRelicUi();
         RefreshOrbUi();
-        RefreshArrowUi();
         ClearTransientCardPlayUi();
         NormalizeHandInteractionState();
         RefreshHandUi();
@@ -555,17 +544,14 @@ internal sealed class CombatSnapshot
         }
 
         ReflectionUtil.Method(container.GetType(), "GrowPotionHolders", typeof(int))?.Invoke(container, new object?[] { player.MaxPotionCount });
-        IReadOnlyList<NPotionHolder> holders = container.Holders;
+        List<NPotionHolder> holders = ReflectionUtil.GetRequiredField<List<NPotionHolder>>(container, "_holders");
         for (int i = 0; i < holders.Count; i++)
         {
             PotionModel? desired = i < state.Potions.Count ? state.Potions[i] : null;
             SyncPotionHolder(holders[i], desired);
         }
 
-        // 0.113 moved potion focus navigation from NPotionContainer to NTopBar,
-        // which also refreshes the relic row. Growing holders directly raises none
-        // of the events the top bar listens to, so refresh it explicitly.
-        NRun.Instance?.GlobalUi?.TopBar?.UpdateNavigation();
+        ReflectionUtil.Method(container.GetType(), "UpdateNavigation")?.Invoke(container, null);
     }
 
     private static void SyncPotionHolder(NPotionHolder holder, PotionModel? desired)
@@ -672,8 +658,12 @@ internal sealed class CombatSnapshot
         {
             add?.Invoke(inventory, new object?[] { localPlayer.Relics[index], true, index });
         }
-        // NTopBar.UpdateNavigation also rebuilds the relic inventory navigation.
-        NRun.Instance?.GlobalUi?.TopBar?.UpdateNavigation();
+        ReflectionUtil.Method(inventory.GetType(), "UpdateNavigation")?.Invoke(inventory, null);
+        NTopBar? topBar = NRun.Instance?.GlobalUi?.TopBar;
+        if (topBar != null)
+        {
+            ReflectionUtil.Method(topBar.GetType(), "UpdateNavigation")?.Invoke(topBar, null);
+        }
     }
 
     private static void RefreshRelicHolder(NRelicInventoryHolder holder)
@@ -727,79 +717,6 @@ internal sealed class CombatSnapshot
         catch (Exception ex)
         {
             MainFile.Logger.Warn($"Failed to clear transient relic activation for {relic.Id}: {ex.Message}");
-        }
-    }
-
-    /// <summary>
-    /// Fool arrows (0.113): the arrow bar and the arrows stuck in creatures only
-    /// update from events. Impaled-arrow visuals are dropped without their
-    /// retrieve animation and rebuilt from each ImpaledPower, the same way
-    /// ArrowCmd creates them when an arrow hits.
-    /// </summary>
-    private void RefreshArrowUi()
-    {
-        NCombatRoom? room = NCombatRoom.Instance;
-        if (room == null)
-        {
-            return;
-        }
-
-        try
-        {
-            foreach (NCreature node in room.CreatureNodes.Concat(room.RemovingCreatureNodes).ToList())
-            {
-                if (!GodotObject.IsInstanceValid(node))
-                {
-                    continue;
-                }
-
-                foreach (NImpaledArrowVfx arrow in node.Visuals.GetChildren().OfType<NImpaledArrowVfx>().ToList())
-                {
-                    // Leaving the tree unsubscribes it from its slot and frees its spine slot nodes.
-                    node.Visuals.RemoveChild(arrow);
-                    arrow.QueueFreeSafely();
-                }
-            }
-
-            foreach (Player player in _players.Keys)
-            {
-                PlayerCombatState? combatState = player.PlayerCombatState;
-                if (combatState == null)
-                {
-                    continue;
-                }
-
-                foreach (ArrowSlot slot in combatState.Arrows)
-                {
-                    ReflectionUtil.GetField<Action>(slot, "ArrowStatusUpdated")?.Invoke();
-                }
-
-                ReflectionUtil.GetField<Action>(combatState, "ArrowsChanged")?.Invoke();
-            }
-
-            foreach (Creature creature in CurrentCreatures())
-            {
-                NCreature? node = room.GetCreatureNode(creature);
-                if (node == null || !GodotObject.IsInstanceValid(node) || !creature.IsAlive)
-                {
-                    continue;
-                }
-
-                foreach (ImpaledPower power in creature.Powers.OfType<ImpaledPower>())
-                {
-                    foreach (ArrowSlot slot in power.Arrows)
-                    {
-                        if (NImpaledArrowVfx.Create(creature, slot) is { } arrow)
-                        {
-                            node.Visuals.AddChildSafely(arrow);
-                        }
-                    }
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            MainFile.Logger.Warn($"Failed to refresh Fool arrow UI while restoring: {ex.Message}");
         }
     }
 
@@ -955,20 +872,6 @@ internal sealed class CombatSnapshot
             }
         }
 
-        // 0.113 NPlayerHand.Add refuses a second holder for the same model, also
-        // counting holders that await the play queue: it frees the new node and
-        // returns the old holder. An awaiting holder for a card that is back in
-        // the restored hand would then swallow the rebuilt holder.
-        HashSet<NHandCardHolder>? awaitingHolders =
-            ReflectionUtil.GetField<HashSet<NHandCardHolder>>(hand, "_holdersAwaitingQueue");
-        foreach (NHandCardHolder awaiting in awaitingHolders?.ToList() ?? new List<NHandCardHolder>())
-        {
-            if (awaiting.CardNode?.Model is { } awaitingModel && restoredCards.Contains(awaitingModel))
-            {
-                RetireHandHolder(hand, awaiting);
-            }
-        }
-
         for (int i = 0; i < handPile.Cards.Count; i++)
         {
             CardModel card = handPile.Cards[i];
@@ -979,13 +882,7 @@ internal sealed class CombatSnapshot
                 NCard? node = NCard.Create(card);
                 if (node != null)
                 {
-                    NHandCardHolder createdHolder = hand.Add(node, i);
-                    if (!ReferenceEquals(createdHolder.CardNode, node))
-                    {
-                        // The game already freed (pooled) our node; never touch it again.
-                        throw new InvalidOperationException(
-                            $"Hand refused the restored card node for {card.Id}: another holder already shows it.");
-                    }
+                    hand.Add(node, i);
                 }
             }
             else if (holder.GetIndex() != i)
@@ -1598,22 +1495,20 @@ internal sealed class CombatSnapshot
         }
     }
 
-    private void NormalizeCreatureInteraction(NCreature node, Creature creature)
+    private static void NormalizeCreatureInteraction(NCreature node, Creature creature)
     {
+        bool shouldInteract = creature.IsAlive && (!creature.IsMonster || creature.Monster?.IsHealthBarVisible != false);
         try
         {
-            // 0.113: interactability is node state made of two flags. The death flag
-            // is only reset by a revive animation, so a node restored from before a
-            // kill stays untargetable unless it is reset here. The other flag is
-            // gameplay-driven (flee, reattach) and comes from the snapshot.
-            ReflectionUtil.SetRequiredField(node, "_interactionAllowedBecauseAlive", creature.IsAlive);
-            bool allowed = _visuals.InteractionAllowed(creature) ??
-                           ReflectionUtil.GetRequiredField<bool>(node, "_interactionAllowed");
-            // SetIsInteractable applies monster, remote-pet and death rules itself and
-            // sets hitbox mouse/focus and health-bar visibility to match.
-            node.SetIsInteractable(allowed, changeVisibilityImmediately: true);
-            if (node.IsInteractable)
+            if (creature.IsAlive)
             {
+                node.Hitbox.FocusMode = Control.FocusModeEnum.All;
+            }
+
+            ReflectionUtil.Method(node.GetType(), "ToggleIsInteractable", typeof(bool))?.Invoke(node, new object?[] { shouldInteract });
+            if (shouldInteract)
+            {
+                node.Hitbox.MouseFilter = Control.MouseFilterEnum.Stop;
                 node.Hitbox.Visible = true;
             }
         }
@@ -1857,8 +1752,6 @@ internal sealed class CombatSnapshot
         private readonly List<OrbModel> _orbs;
         private readonly int _orbCapacity;
         private readonly List<Creature> _pets;
-        private readonly List<ArrowSlot> _arrows;
-        private readonly List<ArrowStatus> _arrowStates;
         private readonly Dictionary<PileType, List<CardModel>> _piles;
         private readonly PlayerTurnPhase? _phase;
         private readonly int _gold;
@@ -1910,8 +1803,6 @@ internal sealed class CombatSnapshot
             _orbs = player.PlayerCombatState?.OrbQueue.Orbs.ToList() ?? new List<OrbModel>();
             _orbCapacity = player.PlayerCombatState?.OrbQueue.Capacity ?? 0;
             _pets = player.PlayerCombatState?.Pets.ToList() ?? new List<Creature>();
-            _arrows = player.PlayerCombatState?.Arrows.ToList() ?? new List<ArrowSlot>();
-            _arrowStates = _arrows.Select(arrow => arrow.Status).ToList();
             _piles = player.Piles.ToDictionary(pile => pile.Type, pile => pile.Cards.ToList());
         }
 
@@ -1952,27 +1843,6 @@ internal sealed class CombatSnapshot
 
             RestorePotions(player);
             RestoreRelics(player);
-        }
-
-        /// <summary>
-        /// Fool arrow slots (0.113). Runs after RestorePiles: adding a Shoot card to
-        /// a combat pile can grant a slot as a side effect. Status is written to the
-        /// field so the slot's event does not animate stale arrow visuals; the UI is
-        /// refreshed afterwards by RefreshArrowUi.
-        /// </summary>
-        public void RestoreArrows()
-        {
-            if (_player.PlayerCombatState == null)
-            {
-                return;
-            }
-
-            List<ArrowSlot> live = ReflectionUtil.GetRequiredField<List<ArrowSlot>>(_player.PlayerCombatState, "_arrows");
-            ReflectionUtil.ReplaceList(live, _arrows);
-            for (int i = 0; i < _arrows.Count; i++)
-            {
-                ReflectionUtil.SetRequiredField(_arrows[i], "_status", _arrowStates[i]);
-            }
         }
 
         public void RestorePiles()

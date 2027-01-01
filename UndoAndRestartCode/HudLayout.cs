@@ -15,7 +15,7 @@ internal static class HudLayout
     internal const float Edge = 18;
     internal static float Top(Vector2 size) => Mathf.Clamp(size.Y * .105f, 96, 134);
     internal static bool Blocked => LastChance.Active || Journal.Busy ||
-        NGame.Instance?.Transition.InTransition != false || RunManager.Instance.IsChangingRooms ||
+        NGame.Instance?.Transition.InTransition != false || RoomLifecycle.Changing ||
         NMapScreen.Instance?.IsTraveling == true || NModalContainer.Instance?.OpenModal != null ||
         NCapstoneContainer.Instance?.InUse == true || NOverlayStack.Instance?.Peek() != null ||
         NPlayerHand.Instance?.IsInCardSelection == true;

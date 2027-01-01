@@ -104,9 +104,7 @@ internal static class UndoInputBindings
             return false;
         }
 
-        // 0.113 drives keyboard-only navigation from the player's keyboard-only
-        // direction bindings instead of the hard-coded arrow keys.
-        bool isNavigationKey = inputManager.IsKbOnlyDirectionalKey(key);
+        bool isNavigationKey = key is Key.Left or Key.Right;
         return !isNavigationKey ||
                inputManager.ControllerManager.InputType != InputType.KeyboardOnlyMode;
     }

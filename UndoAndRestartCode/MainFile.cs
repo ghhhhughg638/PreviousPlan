@@ -23,6 +23,7 @@ public static class MainFile
             return;
         }
 
+        if (BuildSelector.StartBetaIfNeeded()) return;
         UndoAndRestartConfig.Load();
         // Stays set after a failure: UndoAndRestart.dll calls this initializer again,
         // and a second attempt would only fail the same way.
@@ -35,7 +36,7 @@ public static class MainFile
         catch (Exception ex)
         {
             _harmony.UnpatchAll(ModId);
-            Logger.Error($"Undo And Restart is disabled because its patches could not be applied: {ex}");
+            Logger.Error($"PreviousPlan is disabled because its patches could not be applied: {ex}");
             throw;
         }
 

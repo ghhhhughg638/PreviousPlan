@@ -90,7 +90,7 @@ internal static class TopBarRestartButton
         button.GuiInput += inputEvent => OnInput(topBar, button, state, inputEvent);
         button.MouseEntered += () => { state.Hovered = true; UpdateLook(button, state); };
         button.MouseExited += () => { state.Hovered = false; UpdateLook(button, state); };
-        topBar.RightContainer.ItemRectChanged += () => Layout(topBar, button);
+        RightGroup(topBar).ItemRectChanged += () => Layout(topBar, button);
         topBar.Resized += () => Layout(topBar, button);
         Callable.From(() => Refresh(topBar)).CallDeferred();
     }
@@ -191,9 +191,12 @@ internal static class TopBarRestartButton
     /// non-button areas (the save indicator) that are mostly empty on screen.
     /// </summary>
     internal static Control? LeftmostIcon(NTopBar topBar) =>
-        topBar.RightContainer.GetChildren().OfType<Control>()
+        RightGroup(topBar).GetChildren().OfType<Control>()
             .Where(control => control.Visible && control.Size.X > 0f && control is NClickableControl or BaseButton)
             .MinBy(control => control.GlobalPosition.X);
+
+    /// <summary>The top-right icon group. 0.111 has no RightContainer property; the map button's parent is that group.</summary>
+    private static Control RightGroup(NTopBar topBar) => topBar.Map.GetParent<Control>();
 
     /// <summary>
     /// Keeps the button between the left end of the top bar and the top-right

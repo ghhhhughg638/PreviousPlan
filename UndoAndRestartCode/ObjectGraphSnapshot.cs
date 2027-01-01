@@ -1,4 +1,3 @@
-using MegaCrit.Sts2.Core.Entities.FoolArrows;
 using System.Collections;
 using System.Reflection;
 using Godot;
@@ -350,11 +349,7 @@ internal sealed class ObjectGraphSnapshot
                // set's values in place.
                value is RunRngSet ||
                value is PlayerRngSet ||
-               value is CardPile ||
-               // 0.113 Fool arrows: the same slot objects are shared by the player
-               // and ImpaledPower; cloning them split that identity on every restore.
-               // Their mutable fields are restored by CombatSnapshot.PlayerState.
-               value is ArrowSlot;
+               value is CardPile;
     }
 
     private static bool ShouldPreserveReference(object value)

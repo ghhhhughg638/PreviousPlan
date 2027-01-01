@@ -28,14 +28,14 @@ internal static partial class Journal
     static readonly ConditionalWeakTable<CombatSnapshot,Point> Links = new();
     static RunManager R => RunManager.Instance;
     static RunState? State => R.DebugOnlyGetState();
-    static bool Solo => R.IsInProgress && R.NetService.Type == NetGameType.Singleplayer && !R.HasRunEnded && !R.IsAbandoned;
+    static bool Solo => R.IsInProgress && R.NetService.Type == NetGameType.Singleplayer && !RoomLifecycle.Ended && !R.IsAbandoned;
     internal static bool Busy {get;private set;}
     internal static int Cursor {get;private set;} = -1;
     internal static int Revision;
     internal static bool OnMap => NMapScreen.Instance?.IsOpen == true && !CombatManager.Instance.IsInProgress;
     internal static bool Visible => Solo && !LastChance.Active && !CombatManager.Instance.IsInProgress &&
         (OnMap || State?.CurrentRoom is EventRoom or MerchantRoom);
-    internal static bool Locked => Busy || working>0 || NMapScreen.Instance?.IsTraveling==true || R.IsChangingRooms || FloorRestartService.IsRestarting ||
+    internal static bool Locked => Busy || working>0 || NMapScreen.Instance?.IsTraveling==true || RoomLifecycle.Changing || FloorRestartService.IsRestarting ||
         NGame.Instance?.Transition.InTransition != false || LastChance.Active;
     static Floor? floor;
     static string? beforeRoll;
@@ -105,7 +105,7 @@ internal static partial class Journal
     [HarmonyPostfix,HarmonyPatch(typeof(NMapScreen),nameof(NMapScreen.Open))]
     static void OpenMap(NMapScreen __instance,bool isOpenedFromTopBar) => Guard(()=>{
         ProtectHistoryMap(__instance);
-        if(!isOpenedFromTopBar && __instance.IsTravelEnabled && !R.IsChangingRooms) SaveMap();
+        if(!isOpenedFromTopBar && __instance.IsTravelEnabled && !RoomLifecycle.Changing) SaveMap();
     });
     [HarmonyPrefix,HarmonyPatch(typeof(NMapScreen),nameof(NMapScreen.TravelToMapCoord))]
     static void Travel() => Guard(SaveMap);
@@ -140,18 +140,21 @@ internal static partial class Journal
         MerchantPotionEntry p=>p.Model?.Title.GetFormattedText() ?? UndoText.Get("potion"),
         MerchantCardRemovalEntry=>UndoText.Get("remove"),_=>e.GetType().Name
     };
-    [HarmonyPrefix,HarmonyPatch(typeof(MerchantSynchronizer),nameof(MerchantSynchronizer.PurchaseLocalEntry))]
-    static void Purchase(MerchantEntry entry,out Point? __state)
+    [HarmonyPrefix,HarmonyPatch(typeof(MerchantEntry),nameof(MerchantEntry.OnTryPurchaseWrapper))]
+    static void Purchase(MerchantEntry __instance,MerchantInventory inventory,bool ignoreCost,out Point? __state)
     {
         __state=null;
         try {
-            if(Busy || !Solo || floor==null || State?.CurrentRoom is not MerchantRoom || entry.Id==null)return;
+            if(Busy || !Solo || ignoreCost || floor==null || State?.CurrentRoom is not MerchantRoom room || !ReferenceEquals(room.GetLocalInventory(),inventory))return;
+            var entry=__instance;
+            int slot=inventory.AllEntries.ToList().IndexOf(entry);
+            if(slot<0)return;
             string label=Item(entry);
-            __state=new(floor,UndoText.Format("purchase", label, entry.Cost),"buy",(int)entry.Id,ItemKey(entry),Price:entry.Cost);
+            __state=new(floor,UndoText.Format("purchase", label, entry.Cost),"buy",slot,ItemKey(entry),Price:entry.Cost);
             working++;
         }catch(Exception e){MainFile.Logger.Warn(e.Message);}
     }
-    [HarmonyPostfix,HarmonyPatch(typeof(MerchantSynchronizer),nameof(MerchantSynchronizer.PurchaseLocalEntry))]
+    [HarmonyPostfix,HarmonyPatch(typeof(MerchantEntry),nameof(MerchantEntry.OnTryPurchaseWrapper))]
     static void Purchased(Point? __state,ref Task<bool> __result)
     {
         if(__state!=null) __result=CompletePurchase(__result,__state);
@@ -247,11 +250,11 @@ internal static partial class Journal
                     sync.ChooseLocalOption(op.Slot);
                     await sync.AwaitPendingOptionTasks();
                 }else if(op.Kind=="buy"){
-                    var shop=R.MerchantSynchronizer;
-                    var item=shop.GetLocalInventory().AllEntries.FirstOrDefault(e=>e.Id==(uint)op.Slot);
+                    var shop=((MerchantRoom)State!.CurrentRoom!).GetLocalInventory();
+                    var item=shop.AllEntries.ElementAtOrDefault(op.Slot);
                     if(item==null || !item.IsStocked || (ItemKey(item)!=op.Key && Item(item)!=op.Key) || !item.EnoughGold || item.Cost!=op.Price)
                         throw new InvalidOperationException(UndoText.Get("item_changed"));
-                    if(!await shop.PurchaseLocalEntry(item)) throw new InvalidOperationException(UndoText.Get("buy_failed"));
+                    if(!await item.OnTryPurchaseWrapper(shop,false)) throw new InvalidOperationException(UndoText.Get("buy_failed"));
                     if(State!.Players[0].Gold!=op.Gold) throw new InvalidOperationException(UndoText.Get("gold_changed"));
                 }else if(op.Action!=null){
                     await Until(Ready);

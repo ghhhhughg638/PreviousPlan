@@ -316,11 +316,7 @@ internal static class CardChoiceCheckpointService
             throw new InvalidOperationException("A card choice replay is already active.");
         }
 
-        // 0.113 moved the selector stacks from static CardSelectCmd state into the
-        // run (one stack per player plus a single local selector).
-        CardSelectorStack selectors = RunManager.Instance.CardSelectorStack;
-        Player replayPlayer = replayPoint.Sequence.Player;
-        if (selectors.GetSelector(replayPlayer) != null || selectors.LocalSelector != null)
+        if (CardSelectCmd.Selector != null || CardSelectCmd.LocalSelector != null)
         {
             throw new InvalidOperationException("Another card selector is active.");
         }
@@ -335,9 +331,9 @@ internal static class CardChoiceCheckpointService
         StabilizeHandRootTransitionForReplay();
 
         ReplayCardSelector selector = new(replayPoint, _timelineGeneration);
-        IDisposable selectorScope = replayPoint.Sequence.IsHookReplay
-            ? selectors.UseLocalSelector(selector)
-            : selectors.UseSelector(replayPlayer, selector);
+        IDisposable selectorScope = CardSelectCmd.UseSelector(
+            selector,
+            localOnly: replayPoint.Sequence.IsHookReplay);
 
         _activeReplay = selector;
         _selectorScope = selectorScope;
@@ -1131,7 +1127,6 @@ internal sealed class CardChoiceReplaySequence
 
     public bool IsHookReplay => _hookReplayState != null;
 
-    public Player Player => _player;
     public bool HasChoices => _choices.Count > 0;
     public AbstractModel? FallbackSourceModel => _fallbackSourceModel;
 
