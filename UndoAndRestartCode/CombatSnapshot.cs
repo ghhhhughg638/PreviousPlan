@@ -460,13 +460,16 @@ internal sealed class CombatSnapshot
                 "<PlayersTakingExtraTurn>k__BackingField"),
             _playersTakingExtraTurn);
 
-        ReflectionUtil.SetRequiredField(RunManager.Instance.ActionQueueSet, "_nextId", _nextActionId);
-        ReflectionUtil.SetRequiredField(RunManager.Instance.ActionQueueSet, "_wasReset", false);
-        ReflectionUtil.SetRequiredField(RunManager.Instance.ActionQueueSynchronizer, "_nextHookId", _nextHookId);
-        ReflectionUtil.ReplaceList(
-            ReflectionUtil.GetRequiredField<List<uint>>(RunManager.Instance.PlayerChoiceSynchronizer, "_choiceIds"),
-            _choiceIds);
-
+        // Live peers must never reuse network sequence numbers.
+        if (!Team.Active)
+        {
+            ReflectionUtil.SetRequiredField(RunManager.Instance.ActionQueueSet, "_nextId", _nextActionId);
+            ReflectionUtil.SetRequiredField(RunManager.Instance.ActionQueueSet, "_wasReset", false);
+            ReflectionUtil.SetRequiredField(RunManager.Instance.ActionQueueSynchronizer, "_nextHookId", _nextHookId);
+            ReflectionUtil.ReplaceList(
+                ReflectionUtil.GetRequiredField<List<uint>>(RunManager.Instance.PlayerChoiceSynchronizer, "_choiceIds"),
+                _choiceIds);
+        }
         RunManager.Instance.ActionQueueSynchronizer.SetCombatState(
             _currentSide == CombatSide.Player ? ActionSynchronizerCombatState.PlayPhase : ActionSynchronizerCombatState.NotPlayPhase);
         RunManager.Instance.ActionExecutor.Pause();

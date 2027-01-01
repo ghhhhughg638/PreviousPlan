@@ -6,12 +6,13 @@ namespace UndoAndRestartCode;
 internal static class UndoAndRestartConfig
 {
     private const int DefaultSnapshotLimit = 100;
-    private static readonly string ConfigPath = Path.Combine(OS.GetUserDataDir(), "mod_configs", "UndoAndRestart.json");
+    private static readonly string ConfigPath = Path.Combine(OS.GetUserDataDir(), "mod_configs", "PreviousPlan.json");
 
     public static int SnapshotLimit { get; private set; } = DefaultSnapshotLimit;
     public static bool ShowActionHistoryOverlay { get; private set; } = true;
     public static bool IncludeCardChoiceSnapshots { get; private set; } = true;
     public static bool EnableMouseSideButtons { get; private set; }
+    public static bool HistoryAnimations { get; private set; } = true;
     /// <summary>On-screen Undo / Redo buttons in combat.</summary>
     public static bool EnableScreenButtons { get; private set; } = true;
     /// <summary>
@@ -46,6 +47,7 @@ internal static class UndoAndRestartConfig
             ShowActionHistoryOverlay = settings.ShowActionHistoryOverlay;
             IncludeCardChoiceSnapshots = settings.IncludeCardChoiceSnapshots;
             EnableMouseSideButtons = settings.EnableMouseSideButtons;
+            HistoryAnimations = settings.HistoryAnimations;
             EnableScreenButtons = settings.EnableScreenButtons;
             EnableRestartButton = settings.EnableRestartButton ?? EnableScreenButtons;
             ScreenUndoButtonPosition = ToVector(settings.ScreenUndoButtonPosition);
@@ -64,19 +66,21 @@ internal static class UndoAndRestartConfig
         bool includeCardChoiceSnapshots,
         bool enableMouseSideButtons,
         bool enableScreenButtons,
-        bool enableRestartButton)
+        bool enableRestartButton, bool historyAnimations)
     {
         int oldSnapshotLimit = SnapshotLimit;
         bool oldShowActionHistoryOverlay = ShowActionHistoryOverlay;
         bool oldIncludeCardChoiceSnapshots = IncludeCardChoiceSnapshots;
         bool oldEnableMouseSideButtons = EnableMouseSideButtons;
         bool oldEnableScreenButtons = EnableScreenButtons;
+        bool oldMotion = HistoryAnimations;
         bool oldEnableRestartButton = EnableRestartButton;
         SnapshotLimit = Math.Max(0, snapshotLimit);
         ShowActionHistoryOverlay = showActionHistoryOverlay;
         IncludeCardChoiceSnapshots = includeCardChoiceSnapshots;
         EnableMouseSideButtons = enableMouseSideButtons;
         EnableScreenButtons = enableScreenButtons;
+        HistoryAnimations = historyAnimations;
         EnableRestartButton = enableRestartButton;
         if (Save())
         {
@@ -88,6 +92,7 @@ internal static class UndoAndRestartConfig
         IncludeCardChoiceSnapshots = oldIncludeCardChoiceSnapshots;
         EnableMouseSideButtons = oldEnableMouseSideButtons;
         EnableScreenButtons = oldEnableScreenButtons;
+        HistoryAnimations = oldMotion;
         EnableRestartButton = oldEnableRestartButton;
         return false;
     }
@@ -158,6 +163,7 @@ internal static class UndoAndRestartConfig
                 IncludeCardChoiceSnapshots = IncludeCardChoiceSnapshots,
                 EnableMouseSideButtons = EnableMouseSideButtons,
                 EnableScreenButtons = EnableScreenButtons,
+                HistoryAnimations = HistoryAnimations,
                 EnableRestartButton = EnableRestartButton,
                 ScreenUndoButtonPosition = FromVector(ScreenUndoButtonPosition),
                 ScreenRedoButtonPosition = FromVector(ScreenRedoButtonPosition),
@@ -180,6 +186,7 @@ internal static class UndoAndRestartConfig
         public bool IncludeCardChoiceSnapshots { get; set; } = true;
         public bool EnableMouseSideButtons { get; set; }
         public bool EnableScreenButtons { get; set; } = true;
+        public bool HistoryAnimations { get; set; } = true;
         public bool? EnableRestartButton { get; set; }
         public float[]? ScreenUndoButtonPosition { get; set; }
         public float[]? ScreenRedoButtonPosition { get; set; }

@@ -1,53 +1,68 @@
-# Undo And Restart
+# 上一步计划 · PreviousPlan
 
-**English** | [한국어](README.ko.md)
+《杀戮尖塔 2》回溯模组。打错牌、买错商品或想试另一条路线时，可以回到之前的操作，再决定下一步。
 
-A Slay the Spire 2 mod that adds undo, redo, floor restart and an action history tab to combat.
+**[下载最新版安装包](https://github.com/ghhhhughg638/PreviousPlan/releases/latest)**　·　[安装与使用](#安装)　·　[实验性联机](#多人联机实验性功能)
 
-## Install
+适配 Windows 版 Slay the Spire 2 **v0.115.0**。游戏更新或其他模组改变战斗逻辑后，回溯可能失效。建议先备份存档。
 
-- **Steam Workshop:** subscribe on the [Workshop page](https://steamcommunity.com/sharedfiles/filedetails/?id=3747517414).
-- **Manual:** download `UndoAndRestart-<version>.zip` from [Releases](https://github.com/yuudong123/Sts2UndoAndRestart/releases) and extract it into the game's `mods` folder, so that the files end up in `mods/UndoAndRestart/`.
+![战斗中的动作列表、撤销按钮和计数器](docs/previousplan/history.png)
 
-One release supports both game branches: the main branch (`0.111`) and the beta branch (`0.115` and later).
+## 安装
 
-## Controls
+1. 在 [Releases](https://github.com/ghhhhughg638/PreviousPlan/releases/latest) 的 Assets 下下载以 `PreviousPlan-` 开头的 ZIP。GitHub 自动生成的 Source code 压缩包只含源码。
+2. 退出游戏，在 Steam 库中右键游戏，选择「管理」→「浏览本地文件」。
+3. 将 ZIP 解压到游戏的 `mods` 目录，确认目录结构如下。更新时请替换旧版，避免重复加载。
+4. 启动游戏并启用「上一步计划」。请勿同时启用 Undo And Restart 或其他撤销模组。
 
-| Action | Default key | On-screen button |
-| --- | --- | --- |
-| Undo | Left arrow | Beside the energy orb |
-| Redo | Right arrow | Beside the energy orb |
-| Restart floor | `F5` | Top bar, left of the top-right icons |
+```text
+mods/
+└── PreviousPlan/
+    ├── PreviousPlan.dll
+    ├── PreviousPlan.json
+    └── language/
+```
 
-- **Keys and controller:** change the keys, or bind controller buttons, in the game's input settings. A bound controller button keeps its game action too, so pick one you rarely use in combat. Controller buttons cannot be bound while Steam Input handles the controller.
-- **Mouse side buttons:** `M4` (undo) and `M5` (redo) can be turned on in the mod settings.
-- **Moving the buttons:** drag the undo and redo buttons anywhere. Hold the restart button to slide it along the top bar.
+## 单人操作
 
-## Features
+| 场景 | 操作 |
+| --- | --- |
+| 战斗 | 按 ← / → 撤销或重做，也可以使用能量球两侧的按钮。拖动按钮可调整位置。 |
+| 动作列表 | 点击右上角「动作列表」，选择要恢复的动作。数字显示本场当前动作和总数，起手为 0 / 0。 |
+| 死亡 | 有可用记录时可在结算前回到致命操作前。主动放弃和已结算的对局无法恢复。 |
+| 地图、事件和商店 | 打开「操作列表」，展开楼层并选择记录。若要撤销购买或选项，选择它的上一步。地图计数排除战斗内的单次动作。 |
+| 分支和跨幕 | 回退后进行新操作会建立分支。通过「历史分支」预览并切换路线，包括之前的幕。 |
+| 重启楼层 | 地图操作列表中的按钮会要求确认。地图上按 F5 会直接重启当前楼层。 |
 
-- **Undo and redo:** step back and forth through every card, potion and end of turn in the current combat.
-- **Action history tab:** shows the cards and potions you used as a grid. Click one to go back to that point.
-- **Card choices:** screens that ask you to pick cards are undo points too, so you can go back and pick something else.
-- **Restart floor:** starts the current room again from its save.
+模组设置中可以关闭回溯动画。切换楼层会重建房间并重放操作，请等回放结束后再操作。部分选牌、删牌或奖励需要重新选择。其他模组、特殊事件或随机效果可能导致结果不同。
 
-## Mod settings
+### 当前局历史与 Steam 云
 
-- Maximum number of undo points
-- Action history tab on or off
-- Undo points at card choices on or off
-- Mouse side buttons on or off
-- Undo/redo buttons and restart button on or off, separately
-- Reset button positions
+每个单人存档位只保留当前局的历史，默认目录为 `%APPDATA%\SlayTheSpire2\PreviousPlan\history`。结算、放弃或换新局会清理旧局。重启游戏后，先用原版「继续」，再到「历史分支」选择「恢复上次位置」。
 
-The mod's text is available in English, Korean, Japanese, Simplified Chinese and Traditional Chinese.
+启用 Steam 云并在两台设备使用相同的账号、游戏版本、模组版本及存档位。换机前请等待 Steam 客户端完成同步。云服务不可用或单个同步包超过 32 MiB 时，请以本机记录为准。跨设备云同步尚未完成实机验证。
 
-## Multiplayer
+## 多人联机（实验性功能）
 
-You can join multiplayer lobbies with the mod installed, but undo, redo and floor restart work only in singleplayer.
+**联机回溯可能导致不同步或掉线。建议先用新局测试。** 全员必须安装并启用相同版本。每次回溯都会改变全队战斗状态。
 
-## Development
+- 房主默认独占操作权限，可在「联机回溯 · 实验性」面板授权全员或指定成员。
+- 仅支持当前战斗，保留最近 40 个可操作状态。多人同时操作可能合并为一步。请等全员均可出牌后再回溯。
+- 联机不支持死亡回溯、商店和事件撤销、跨层回溯、历史分支存盘或历史云同步。
+- 已做本机双客户端测试。尚未验证真实 Steam 邀请、三至四人和高延迟环境。
 
-- [Architecture](docs/ARCHITECTURE.en.md): snapshot engine, restore order and main flows
-- [C# file specification](docs/CS_FILE_SPEC.en.md): what each source file does
-- [Building and packaging](docs/BUILDING.md): the two builds, packaging and version numbers
-- [Audit records](docs/audits/): checks made for each game update
+![多人联机提示](docs/previousplan/multiplayer.png)
+
+## 从源码构建
+
+需要支持 .NET 9 的 SDK，以及本机已安装的游戏。在仓库根目录用 PowerShell 运行以下命令，按实际位置修改游戏路径。
+
+```powershell
+./tools/build-previousplan.ps1 -GameDir 'D:\SteamLibrary\steamapps\common\Slay the Spire 2'
+```
+
+安装包输出到 `artifacts/`。本分支的入口项目是 `PreviousPlan.csproj`，原项目的构建脚本和文档仅供参考。
+
+## 来源
+
+本项目基于 yuudong2 的 [Undo And Restart](https://github.com/yuudong123/Sts2UndoAndRestart/tree/dba2bf194a4b81dd5896be212f781e725037d6c6) 0.115.0.4 开发，保留上游 Git 历史。感谢原作者的战斗快照和撤销实现。上游未标明许可证，本仓库未为上游内容另行授予许可。

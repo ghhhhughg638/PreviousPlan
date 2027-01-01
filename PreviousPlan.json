@@ -1,0 +1,12 @@
+{
+  "id": "PreviousPlan",
+  "name": "上一步计划",
+  "author": "本地定制 · 基于 yuudong2 的 Undo And Restart",
+  "description": "多人联机回溯（实验性功能） · 全员需启用同版，默认仅房主操作，可授权全员或指定成员。单人支持跨幕、分支、死亡回溯、商店与事件撤销、当前局历史和 Steam 云同步。",
+  "version": "1.4.4",
+  "min_game_version": "0.115.0",
+  "has_pck": false,
+  "has_dll": true,
+  "dependencies": [],
+  "affects_gameplay": true
+}

@@ -31,6 +31,7 @@ internal static class ScreenButtonsOverlay
     private const float DragThreshold = 12f;
 
     private static CanvasLayer? _layer;
+    private static StepCounter _counter = null!;
     private static Button? _undoButton;
     private static Button? _redoButton;
     private static bool _loggedLayout;
@@ -79,6 +80,8 @@ internal static class ScreenButtonsOverlay
             _undoButton.TooltipText = UndoText.InputUndo;
             _redoButton.TooltipText = UndoText.InputRedo;
             int cursor = UndoRedoManager.CurrentSnapshotIndex;
+            var progress = StepCounter.CombatProgress(UndoRedoManager.GetActionEntries(),cursor);
+            _counter.Set(progress.current,progress.total);
             _undoButton.Disabled = cursor <= 0;
             _redoButton.Disabled = cursor >= UndoRedoManager.SnapshotCount - 1;
             UpdateSkin(_undoButton);
@@ -95,7 +98,7 @@ internal static class ScreenButtonsOverlay
     {
         try
         {
-            return UndoAndRestartConfig.EnableScreenButtons &&
+            return !Journal.Busy && UndoAndRestartConfig.EnableScreenButtons &&
                    NGame.Instance != null &&
                    !CombatManager.Instance.IsOverOrEnding &&
                    CombatManager.Instance.DebugOnlyGetState() != null &&
@@ -136,6 +139,7 @@ internal static class ScreenButtonsOverlay
         _redoButton = CreateButton("UndoAndRestartScreenRedo", "redo_icon.png", UndoText.InputRedo, () => UndoRedoManager.HandleRedoKey(), isUndo: false);
         _layer.AddChild(_undoButton);
         _layer.AddChild(_redoButton);
+        _counter = new StepCounter(_layer);
         NGame.Instance!.AddChild(_layer);
         if (!_watchingFrames)
         {
@@ -165,11 +169,27 @@ internal static class ScreenButtonsOverlay
         _redoButton.Size = new Vector2(ButtonWidth, ButtonHeight);
         _undoButton.Position = Clamp(UndoAndRestartConfig.ScreenUndoButtonPosition is { } undo ? undo * viewport : undoDefault, viewport);
         _redoButton.Position = Clamp(UndoAndRestartConfig.ScreenRedoButtonPosition is { } redo ? redo * viewport : redoDefault, viewport);
+        PlaceCounter(viewport,orb);
         if (!_loggedLayout)
         {
             _loggedLayout = true;
             MainFile.Logger.Info($"On-screen undo buttons: viewport={viewport} orb={orb} undo={_undoButton.Position} redo={_redoButton.Position}");
         }
+    }
+
+    private static void PlaceCounter(Vector2 viewport, Rect2 orb)
+    {
+        var left = _undoButton!.GetRect();
+        var right = _redoButton!.GetRect();
+        var size = _counter.View.Size;
+        float x = (left.GetCenter().X + right.GetCenter().X - size.X) / 2;
+        x = Mathf.Clamp(x, Margin, Math.Max(Margin, viewport.X - size.X - Margin));
+        float y = Math.Min(left.Position.Y, right.Position.Y) - size.Y - 8;
+        if (new Rect2(x, y, size.X, size.Y).Intersects(orb.Grow(6)))
+            y = orb.Position.Y - size.Y - 8;
+        if (y < Margin)
+            y = Math.Max(left.End.Y, right.End.Y) + 8;
+        _counter.View.Position = new Vector2(x, Mathf.Clamp(y, Margin, Math.Max(Margin, viewport.Y - size.Y - Margin)));
     }
 
     private static Vector2 Viewport() => NGame.Instance?.GetViewportRect().Size ?? new Vector2(1920f, 1080f);
@@ -208,9 +228,12 @@ internal static class ScreenButtonsOverlay
             IconAlignment = HorizontalAlignment.Center,
             VerticalIconAlignment = VerticalAlignment.Center,
         };
-        if (!TryApplyVanillaSkin(button, mirrorIcon: !isUndo))
+
         {
-            ApplyFallbackSkin(button, iconFile, fallbackText);
+            button.Text = isUndo ? "上一步" : "下一步";
+            UiStyle.ApplyGameFont(button, FontType.Bold);
+            button.AddThemeFontSizeOverride("font_size", 21);
+            PlanUi.Style(button);
         }
 
         DragState drag = new();
@@ -267,6 +290,7 @@ internal static class ScreenButtonsOverlay
 
             drag.Dragging = true;
             button.Position = Clamp(drag.ButtonStart + delta, Viewport());
+            PlaceCounter(Viewport(), EnergyOrbRect() ?? new Rect2(100f,806f,128f,128f));
             button.AcceptEvent();
         }
     }

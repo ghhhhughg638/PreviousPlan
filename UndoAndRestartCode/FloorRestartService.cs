@@ -36,18 +36,7 @@ internal static class FloorRestartService
 
     public static bool HandleQuickRestartKey()
     {
-        if (!CanRestart(out string? reason))
-        {
-            if (reason != null)
-            {
-                MainFile.Logger.Info($"Ignored F5 quick restart request {reason}.");
-            }
-
-            return false;
-        }
-
-        TaskHelper.RunSafely(DoQuickRestart());
-        return true;
+        return Journal.OnMap && !Journal.Locked && Journal.Restart();
     }
 
     /// <summary>Whether a quick restart would start now; <paramref name="reason"/> is set for log-worthy refusals.</summary>
@@ -117,10 +106,10 @@ internal static class FloorRestartService
             await GodotFrames.NextProcessFrameAsync();
         }
 
-        HandleQuickRestartKey();
+        if (Journal.OnMap) HandleQuickRestartKey();
     }
 
-    private static async Task DoQuickRestart()
+    internal static async Task DoQuickRestart(SerializableRun? history = null, bool map = false)
     {
         // HandleQuickRestartKey has just checked CanRestart in this synchronous call.
         _isRestarting = true;
@@ -128,7 +117,7 @@ internal static class FloorRestartService
         NGame game = NGame.Instance!;
         bool fadedOut = false;
         bool hasUsableRun = true;
-        MainFile.Logger.Info("F5 quick restart triggered.");
+        MainFile.Logger.Info("history navigation triggered.");
         try
         {
             if (SaveManager.Instance.CurrentRunSaveTask != null)
@@ -136,19 +125,19 @@ internal static class FloorRestartService
                 await SaveManager.Instance.CurrentRunSaveTask;
             }
 
-            ReadSaveResult<SerializableRun> result = SaveManager.Instance.LoadRunSave();
-            if (!result.Success || result.SaveData == null)
+            ReadSaveResult<SerializableRun> result = history == null ? SaveManager.Instance.LoadRunSave() : default!;
+            if (history == null && (!result.Success || result.SaveData == null))
             {
                 MainFile.Logger.Warn($"Unable to load current singleplayer run save. Status={result.Status}");
                 return;
             }
 
-            SerializableRun save = result.SaveData;
-            SerializableRoom? roomToRestore = GetRoomToRestore(save);
+            SerializableRun save = history ?? result.SaveData!;
+            SerializableRoom? roomToRestore = history == null ? GetRoomToRestore(save) : null;
             SerializableMapDrawings? savedDrawings = CaptureMapDrawings();
             List<(uint CombatId, Vector2 Position)> savedEnemyPositions = CaptureEnemyPositions();
 
-            MainFile.Logger.Info("Cleaning up current run scene for F5 quick restart.");
+            MainFile.Logger.Info("Cleaning up current run scene for history navigation.");
             // An undo or redo accepted just before F5 runs on a deferred call and
             // would otherwise restore the old combat while it fades out.
             UndoRedoManager.Reset();
@@ -188,18 +177,22 @@ internal static class FloorRestartService
             // Demon's dominion) begin recording right away. Resetting afterwards
             // dropped that recording, so the choice had no checkpoint to undo to.
             UndoRedoManager.Reset();
-            await runManager.LoadIntoLatestMapCoord(restoredRoom);
+            if (map) {runState.ActFloor=runState.VisitedMapCoords.Count>0 ? runState.VisitedMapCoords[^1].row+1 : 0; await runManager.EnterRoom(new MapRoom());}
+            else await runManager.LoadIntoLatestMapCoord(restoredRoom);
             hasUsableRun = true;
-            RestoreEnemyPositions(savedEnemyPositions);
-            RestoreMapDrawings(savedDrawings);
+            if (history == null) {
+                RestoreEnemyPositions(savedEnemyPositions);
+                RestoreMapDrawings(savedDrawings);
+            }
             await game.Transition.FadeIn(0.8f, FadeTransitionPath);
             fadedOut = false;
             await RestoreMapMarker(runState);
-            MainFile.Logger.Info("F5 quick restart complete.");
+            if (history != null && !ReferenceEquals(runManager.DebugOnlyGetState(),runState)) throw new InvalidOperationException("Room changed");
+            MainFile.Logger.Info("history navigation complete.");
         }
         catch (Exception ex)
         {
-            MainFile.Logger.Error($"F5 quick restart failed: {ex}");
+            MainFile.Logger.Error($"history navigation failed: {ex}");
             if (!hasUsableRun && GodotObject.IsInstanceValid(game))
             {
                 // The save on disk is untouched, so the player can press Continue there.
@@ -226,6 +219,7 @@ internal static class FloorRestartService
                     MainFile.Logger.Error($"Failed to recover the screen after quick restart failure: {fadeException}");
                 }
             }
+            if(history != null) throw;
         }
         finally
         {
@@ -278,7 +272,7 @@ internal static class FloorRestartService
         {
             MainFile.Logger.Info(
                 $"Cleared {room.ExtraRewards.Sum(static entry => entry.Value.Count)} " +
-                "unfinished-combat extra reward(s) before F5 quick restart.");
+                "unfinished-combat extra reward(s) before history navigation.");
             room.ExtraRewards.Clear();
         }
         else if (room.IsPreFinished && room.ExtraRewards.Count > 0)

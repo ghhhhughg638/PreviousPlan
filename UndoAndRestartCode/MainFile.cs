@@ -9,7 +9,7 @@ namespace UndoAndRestartCode;
 [ModInitializer(nameof(Initialize))]
 public static class MainFile
 {
-    public const string ModId = "UndoAndRestart";
+    public const string ModId = "PreviousPlan";
 
     private static Harmony? _harmony;
     private static bool _eventsSubscribed;
@@ -39,7 +39,7 @@ public static class MainFile
             throw;
         }
 
-        Logger.Info("Undo snapshot engine initialized.");
+        Logger.Info("PreviousPlan initialized with death prompt.");
     }
 
     private static void SubscribeCombatEvents()

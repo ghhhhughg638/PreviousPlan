@@ -308,7 +308,7 @@ internal static class TopBarRestartButtonPatch
     {
         try
         {
-            TopBarRestartButton.Attach(__instance);
+            // The map toolbar owns this action.
         }
         catch (Exception ex)
         {

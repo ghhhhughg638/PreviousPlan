@@ -23,6 +23,7 @@ internal static class ActionHistoryOverlay
     private static PanelContainer? _panel;
     private static ScrollContainer? _scroll;
     private static VBoxContainer? _content;
+    private static Label _progress = null!;
     private static bool _isOpen;
 
     public static void Refresh()
@@ -62,12 +63,13 @@ internal static class ActionHistoryOverlay
         _tabButton = new Button
         {
             Name = "UndoAndRestartActionHistoryTab",
-            Text = UndoText.ActionHistory,
-            CustomMinimumSize = new Vector2(104f, 34f),
+            Text = "动作列表",
+            CustomMinimumSize = new Vector2(108f, 43f),
             FocusMode = Control.FocusModeEnum.None,
             MouseFilter = Control.MouseFilterEnum.Stop,
         };
         ApplyTabStyle(_tabButton);
+        _tabButton.AddThemeFontSizeOverride("font_size",19);
         _tabButton.Pressed += Toggle;
 
         _panel = new PanelContainer
@@ -78,8 +80,9 @@ internal static class ActionHistoryOverlay
         };
         StyleBoxFlat panelStyle = new()
         {
-            BgColor = new Color(0.045f, 0.052f, 0.062f, 0.94f),
+            BgColor = new Color("091b2afc"), BorderColor = new Color("bc9659"),
         };
+        panelStyle.SetBorderWidthAll(2); panelStyle.SetCornerRadiusAll(14);
         _panel.AddThemeStyleboxOverride("panel", panelStyle);
 
         MarginContainer margin = new()
@@ -94,7 +97,7 @@ internal static class ActionHistoryOverlay
         _scroll = new ScrollContainer
         {
             Name = "UndoAndRestartActionHistoryScroll",
-            CustomMinimumSize = new Vector2(PanelWidth - 24f, PanelHeight - 20f),
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
             VerticalScrollMode = ScrollContainer.ScrollMode.Auto,
         };
@@ -108,7 +111,10 @@ internal static class ActionHistoryOverlay
         _content.AddThemeConstantOverride("separation", 8);
 
         _scroll.AddChild(_content);
-        margin.AddChild(_scroll);
+        var body = new VBoxContainer();
+        body.AddChild(CreateHeader());
+        body.AddChild(_scroll);
+        margin.AddChild(body);
         _panel.AddChild(margin);
         _layer.AddChild(_tabButton);
         _layer.AddChild(_panel);
@@ -116,11 +122,19 @@ internal static class ActionHistoryOverlay
         UpdateLayout();
     }
 
+    internal static void CloseForJump()
+    {
+        _isOpen=false;
+        if(GodotObject.IsInstanceValid(_panel))_panel!.Visible=false;
+        if(GodotObject.IsInstanceValid(_tabButton))_tabButton!.Visible=ShouldShowOverlay();
+    }
+
     private static void Toggle()
     {
         _isOpen = !_isOpen;
         _tabButton?.ReleaseFocus();
         Render();
+        if (_isOpen && _panel != null) PlanUi.Reveal(_panel);
     }
 
     private static void UpdateLayout()
@@ -131,9 +145,9 @@ internal static class ActionHistoryOverlay
         }
 
         Vector2 size = NGame.Instance.GetViewportRect().Size;
-        float tabY = Mathf.Clamp(size.Y * 0.16f, 72f, Math.Max(72f, size.Y - 240f));
+        float tabY = Mathf.Clamp(size.Y * 0.11f, 72f, Math.Max(72f, size.Y - 240f));
         _tabButton.Position = new Vector2(Math.Max(16f, size.X - 124f), tabY);
-        _panel.Position = new Vector2(Math.Max(16f, size.X - PanelWidth - 24f), Math.Min(tabY + 40f, Math.Max(16f, size.Y - PanelHeight - 24f)));
+        _panel.Position = new Vector2(Math.Max(16f, size.X - PanelWidth - 24f), Math.Min(tabY, Math.Max(16f, size.Y - PanelHeight - 24f)));
         _panel.Size = new Vector2(PanelWidth, Math.Min(PanelHeight, Math.Max(260f, size.Y - _panel.Position.Y - 24f)));
     }
 
@@ -154,9 +168,9 @@ internal static class ActionHistoryOverlay
             return;
         }
 
-        _tabButton.Visible = true;
+        _tabButton.Visible = !_isOpen;
         _panel.Visible = _isOpen;
-        _tabButton.Text = _isOpen ? UndoText.Close : UndoText.ActionHistory;
+
         UiStyle.ApplyGameFont(_tabButton, FontType.Bold);
         ClearContent();
         if (!_isOpen)
@@ -166,7 +180,13 @@ internal static class ActionHistoryOverlay
 
         IReadOnlyList<ActionHistoryEntry> entries = UndoRedoManager.GetActionEntries();
         int cursor = UndoRedoManager.CurrentSnapshotIndex;
-        _content.AddChild(CreateHeader(entries, cursor));
+        var (current,total) = StepCounter.CombatProgress(entries,cursor);
+        _progress.Text = $"{current} / {total}";
+        var branches=new Button{Text=$"历史分支  ·  {Journal.Active+1} / {Journal.Paths.Count}"};
+        PlanUi.Style(branches);UiStyle.ApplyGameFont(branches,FontType.Bold);
+        branches.AddThemeFontSizeOverride("font_size",18);
+        branches.Pressed+=()=>{CloseForJump(); PlanUi.ShowBranches();};
+        _content.AddChild(branches);
         if (UndoRedoManager.SnapshotCount > 0)
         {
             _content.AddChild(CreateInitialStateRow(cursor));
@@ -232,7 +252,7 @@ internal static class ActionHistoryOverlay
     {
         try
         {
-            return CombatManager.Instance.IsInProgress &&
+            return !Journal.Busy && CombatManager.Instance.IsInProgress &&
                    CombatManager.Instance.DebugOnlyGetState() != null &&
                    RunManager.Instance.IsSingleplayerOrFakeMultiplayer &&
                    UndoAndRestartConfig.ShowActionHistoryOverlay;
@@ -245,63 +265,53 @@ internal static class ActionHistoryOverlay
 
     private static void ApplyTabStyle(Button button)
     {
-        StyleBoxFlat normal = CreateTabStyle(new Color(0.07f, 0.085f, 0.105f, 0.88f));
-        StyleBoxFlat hover = CreateTabStyle(new Color(0.12f, 0.14f, 0.17f, 0.94f));
-        StyleBoxFlat pressed = CreateTabStyle(new Color(0.18f, 0.14f, 0.07f, 0.96f));
-        button.AddThemeStyleboxOverride("normal", normal);
-        button.AddThemeStyleboxOverride("hover", hover);
-        button.AddThemeStyleboxOverride("pressed", pressed);
+        button.AddThemeStyleboxOverride("normal", UiStyle.CreateFlatStyle(new Color("10202bd9"),new Color("72684f"),1,10));
+        button.AddThemeStyleboxOverride("hover", UiStyle.CreateFlatStyle(new Color("1e323ef2"),new Color("a89166"),1,10));
+        button.AddThemeStyleboxOverride("pressed", UiStyle.CreateFlatStyle(new Color("0d1924"),new Color("887450"),1,10));
         button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
-        button.FocusMode = Control.FocusModeEnum.None;
-        button.AddThemeColorOverride("font_color", new Color(1f, 0.9f, 0.62f));
-        button.AddThemeColorOverride("font_hover_color", new Color(1f, 0.96f, 0.75f));
-        button.AddThemeColorOverride("font_pressed_color", new Color(1f, 0.86f, 0.4f));
-        button.AddThemeFontSizeOverride("font_size", 14);
-        UiStyle.ApplyGameFont(button, FontType.Bold);
+        button.AddThemeColorOverride("font_color",new Color("c3bca8"));
+        button.AddThemeColorOverride("font_hover_color",new Color("ebdbb9"));
+        button.AddThemeColorOverride("font_pressed_color",new Color("c4ae84"));
     }
 
-    private static StyleBoxFlat CreateTabStyle(Color color)
+    private static Control CreateHeader()
     {
-        return new StyleBoxFlat
-        {
-            BgColor = color,
-            ContentMarginLeft = 10,
-            ContentMarginRight = 10,
-            ContentMarginTop = 5,
-            ContentMarginBottom = 5,
+        // The header stays pinned while the action grid scrolls.
+        var header = new Control { CustomMinimumSize = new Vector2(0,52) };
+        var title = new Label { Text="动作列表", HorizontalAlignment=HorizontalAlignment.Center };
+        title.AddThemeFontSizeOverride("font_size",20);
+        title.AddThemeColorOverride("font_color",new Color("e6d6b0"));
+        UiStyle.ApplyGameFont(title,FontType.Bold);
+        header.AddChild(title);
+        title.AnchorRight=1;
+        _progress = new Label { HorizontalAlignment=HorizontalAlignment.Center,Position=new Vector2(0,28) };
+        UiStyle.ApplyGameFont(_progress,FontType.Regular);
+        _progress.AddThemeFontSizeOverride("font_size",15);
+        _progress.AddThemeColorOverride("font_color",new Color("94a6ae"));
+        header.AddChild(_progress);
+        _progress.AnchorRight=1;
+        var close = new Button {
+            Name="PreviousPlanCloseHistory", TooltipText=UndoText.Close,
+            FocusMode=Control.FocusModeEnum.None, MouseDefaultCursorShape=Control.CursorShape.PointingHand
         };
-    }
-
-    private static Control CreateHeader(IReadOnlyList<ActionHistoryEntry> entries, int cursor)
-    {
-        int currentAction = entries.Count(entry => entry.SnapshotIndex <= cursor);
-        int totalActions = entries.Count;
-        VBoxContainer box = new()
-        {
-            CustomMinimumSize = new Vector2(PanelWidth - 24f, 54f),
+        header.AddChild(close);
+        close.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
+        close.OffsetLeft=-44; close.OffsetRight=0; close.OffsetTop=0; close.OffsetBottom=44;
+        close.AddThemeStyleboxOverride("normal",new StyleBoxEmpty());
+        close.AddThemeStyleboxOverride("focus",new StyleBoxEmpty());
+        close.AddThemeStyleboxOverride("hover",UiStyle.CreateFlatStyle(new Color("ffffff0d"),Colors.Transparent,0,10));
+        close.AddThemeStyleboxOverride("pressed",UiStyle.CreateFlatStyle(new Color("00000038"),Colors.Transparent,0,10));
+        close.Draw+=()=>{
+            var center=close.Size*.5f;
+            var ink=close.IsHovered()?new Color("d2c4a5"):new Color("899ca4");
+            float radius=close.IsPressed()?6f:8f;
+            foreach(float sign in new[]{-1f,1f}){
+                var diagonal=new Vector2(radius,sign*radius);
+                close.DrawLine(center-diagonal,center+diagonal,ink,2.6f,true);
+            }
         };
-
-        Label title = new()
-        {
-            Text = UndoText.ActionHistory,
-            HorizontalAlignment = HorizontalAlignment.Center,
-        };
-        title.AddThemeFontSizeOverride("font_size", 20);
-        title.AddThemeColorOverride("font_color", new Color(1f, 0.91f, 0.66f));
-        UiStyle.ApplyGameFont(title, FontType.Bold);
-
-        Label subtitle = new()
-        {
-            Text = $"{currentAction}/{totalActions}",
-            HorizontalAlignment = HorizontalAlignment.Center,
-        };
-        subtitle.AddThemeFontSizeOverride("font_size", 12);
-        subtitle.AddThemeColorOverride("font_color", new Color(0.72f, 0.74f, 0.78f));
-        UiStyle.ApplyGameFont(subtitle, FontType.Regular);
-
-        box.AddChild(title);
-        box.AddChild(subtitle);
-        return box;
+        close.Pressed+=Toggle;
+        return header;
     }
 
     private static Control CreateInitialStateRow(int cursor)
@@ -314,11 +324,7 @@ internal static class ActionHistoryOverlay
         };
         row.AddThemeConstantOverride("separation", 8);
 
-        row.AddChild(CreateHistoryActionPanel(
-            UndoText.RestartCombat,
-            UndoText.RestartCombatTooltip,
-            OnQuickRestartInput,
-            current: false));
+
         row.AddChild(CreateHistoryActionPanel(
             UndoText.InitialState(current),
             UndoText.InitialStateTooltip,
@@ -335,7 +341,7 @@ internal static class ActionHistoryOverlay
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             MouseFilter = Control.MouseFilterEnum.Stop,
             MouseDefaultCursorShape = Control.CursorShape.PointingHand,
-            PivotOffset = new Vector2((PanelWidth - 44f) * 0.25f, 22f),
+            PivotOffset = new Vector2((PanelWidth - 44f) * 0.5f, 22f),
             TooltipText = tooltip,
         };
         panel.GuiInput += inputEvent => onInput(inputEvent);
@@ -346,8 +352,9 @@ internal static class ActionHistoryOverlay
             current ? new Color(0.2f, 0.17f, 0.08f, 0.95f) : new Color(0.07f, 0.078f, 0.09f, 0.88f),
             current ? new Color(1f, 0.86f, 0.33f) : new Color(0.32f, 0.34f, 0.38f, 0.9f),
             borderWidth: 1,
-            cornerRadius: 0);
+            cornerRadius: 8);
         panel.AddThemeStyleboxOverride("panel", style);
+        if (current) HistoryMotion.Accent(panel);
 
         Label label = new()
         {
@@ -440,8 +447,9 @@ internal static class ActionHistoryOverlay
             current ? new Color(0.24f, 0.19f, 0.08f, 0.96f) : new Color(0.085f, 0.094f, 0.108f, 0.9f),
             current ? new Color(1f, 0.86f, 0.33f) : GetKindColor(entry.Kind),
             borderWidth: 1,
-            cornerRadius: 0);
+            cornerRadius: 8);
         panel.AddThemeStyleboxOverride("panel", tileStyle);
+        if (current) HistoryMotion.Accent(panel);
 
         VBoxContainer box = new()
         {

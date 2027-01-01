@@ -12,7 +12,7 @@ using MegaCrit.Sts2.Core.Runs;
 
 namespace UndoAndRestartCode;
 
-internal static class UndoRedoManager
+internal static partial class UndoRedoManager
 {
     private static readonly List<UndoCheckpoint> Checkpoints = new();
     private static readonly List<ActionHistoryEntry> ActionEntries = new();
@@ -62,17 +62,20 @@ internal static class UndoRedoManager
     public static bool HandleUndoKey()
     {
         MainFile.Logger.Info("Undo input pressed.");
-        return RequestMove(-1);
+        if(Team.Active)return Team.Step(-1);
+        return Journal.Route(-1) ?? RequestMove(-1);
     }
 
     public static bool HandleRedoKey()
     {
         MainFile.Logger.Info("Redo input pressed.");
-        return RequestMove(1);
+        if(Team.Active)return Team.Step(1);
+        return Journal.Route(1) ?? RequestMove(1);
     }
 
     public static void CaptureBeforeAction(GameAction action, string reason)
     {
+        if(Team.Active){ Team.Observe(action,reason);return; }
         CombatState? state = CombatManager.Instance.DebugOnlyGetState();
         if (state != null)
         {
@@ -84,6 +87,7 @@ internal static class UndoRedoManager
         FinalizeForcedPlayerControlReadySnapshotBeforeAction(reason);
         CaptureInitialSnapshotBeforeFirstPlayerAction(reason);
         CapturePendingTurnStartBeforeAction(reason);
+        Journal.BeforeAction(action);
     }
 
     private static void FinalizeForcedPlayerControlReadySnapshotBeforeAction(string reason)
@@ -415,6 +419,7 @@ internal static class UndoRedoManager
     }
 
     public static int CurrentSnapshotIndex => _cursor;
+    internal static CombatSnapshot? LiveSnapshot => _cursor>=0 && _cursor<Checkpoints.Count ? Checkpoints[_cursor].Snapshot : null;
     public static int SnapshotCount => Checkpoints.Count;
     public static bool IsNavigationInProgress => _navigationInProgress;
 
@@ -534,7 +539,7 @@ internal static class UndoRedoManager
         bool strictPlayPhase,
         bool allowTimelineBranch = false)
     {
-        if (_isRestoring)
+        if (_isRestoring || LastChance.Active)
         {
             return -1;
         }
@@ -576,6 +581,7 @@ internal static class UndoRedoManager
                 return -1;
             }
 
+            Journal.Captured(snapshot);
             MainFile.Logger.Info($"Captured snapshot {_cursor + 1}/{Checkpoints.Count}: {reason}");
             return _cursor;
         }
@@ -749,6 +755,14 @@ internal static class UndoRedoManager
                 return;
             }
 
+            using var motion = HistoryMotion.Begin(target - _cursor);
+            if (motion != null)
+            {
+                await motion.LeadIn(cancellationToken);
+                ThrowIfNavigationBecameStale(state, requestId, cancellationToken);
+                restoreScope.Reassert();
+                if (!wasChoiceNavigation && CombatRuntimeStateCleanup.HasImmediateRuntimeWork()) return;
+            }
             await RestoreSnapshotAsync(
                 state,
                 targetCheckpoint,
@@ -938,6 +952,7 @@ internal static class UndoRedoManager
             }
 
             _cursor = target;
+            Journal.Restored(snapshot);
             if (checkpoint.CardChoice != null)
             {
                 CardChoiceCheckpointService.StartReplay(checkpoint.CardChoice);
@@ -1158,6 +1173,18 @@ internal static class UndoRedoManager
                 MainFile.Logger.Error($"Failed to unpause player action queues: {ex}");
             }
 
+            try
+            {
+                var button = MegaCrit.Sts2.Core.Nodes.Rooms.NCombatRoom.Instance?.Ui?.EndTurnButton;
+                if (button != null && _state.CurrentSide == CombatSide.Player && _hand?.IsInCardSelection != true)
+                {
+                    button.Visible = true;
+                    ReflectionUtil.Method(typeof(NEndTurnButton), "OnTurnStarted")!.Invoke(button, new object[]{_state});
+                    ReflectionUtil.Method(typeof(NEndTurnButton), "AnimIn")!.Invoke(button,null);
+                    button.RefreshEnabled();
+                }
+            }
+            catch(Exception e) { MainFile.Logger.Warn("End turn UI: "+e.Message); }
             MainFile.Logger.Debug("Released restore execution lock.");
         }
     }
@@ -1487,7 +1514,7 @@ internal static class UndoRedoManager
     private static bool CanCapture(bool strictPlayPhase, out string reason, out CombatState? state)
     {
         state = CombatManager.Instance.DebugOnlyGetState();
-        if (_isRestoring)
+        if (_isRestoring || LastChance.Active)
         {
             reason = "restore in progress";
             return false;
