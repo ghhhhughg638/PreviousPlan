@@ -24,6 +24,7 @@ internal static class ActionHistoryOverlay
     private static ScrollContainer? _scroll;
     private static VBoxContainer? _content;
     private static Label _title = null!;
+    private static Button _beforeCombat = null!;
     private static Button _branches = null!;
     private static Label _progress = null!;
     private static bool _isOpen;
@@ -74,6 +75,8 @@ internal static class ActionHistoryOverlay
         if (show)
         {
             UpdateLayout();
+            if (_isOpen)
+                _beforeCombat.Disabled = Journal.Locked || !Journal.CanBrowse || Journal.BeforeCombatIndex() < 0;
             _branches.Disabled = !Journal.CanBrowse;
             _tabButton!.Disabled = !Journal.CanBrowse && !HudLayout.ChoiceActive;
         }
@@ -176,6 +179,10 @@ internal static class ActionHistoryOverlay
         },17);
         PlanIcons.Set(_branches,PlanIcons.Mark.Fork,20);
         _branches.CustomMinimumSize=new Vector2(0,36);
+        _beforeCombat = PlanUi.Make(body, UndoText.Get("before_combat"), Journal.ReturnBeforeCombat, 17);
+        _beforeCombat.Name = "PreviousPlanBeforeCombat";
+        _beforeCombat.CustomMinimumSize = new Vector2(0,36);
+        PlanIcons.Set(_beforeCombat,PlanIcons.Mark.Door,20);
         body.AddChild(_scroll);
         margin.AddChild(body);
         _panel.AddChild(margin);
@@ -224,8 +231,8 @@ internal static class ActionHistoryOverlay
         float x = extendLeft ? ball.X - gap - PanelWidth : ball.X + _tabButton.Size.X + gap;
         float top = extendLeft ? HudLayout.RightTop(size) : tabY;
         float bottom = Math.Min(size.Y - HudLayout.Edge,ball.Y - gap);
-        float height = Math.Clamp((_content?.GetCombinedMinimumSize().Y ?? 0)+130,
-            240, Math.Max(240,Math.Min(PanelHeight,bottom-top)));
+        float height = Math.Clamp((_content?.GetCombinedMinimumSize().Y ?? 0)+170,
+            304, Math.Max(304,Math.Min(PanelHeight,bottom-top)));
         _panel.Size = new Vector2(PanelWidth,height);
         float y = Math.Max(top,bottom-_panel.Size.Y);
         _panel.Position = new Vector2(Mathf.Clamp(x,HudLayout.Edge,size.X-PanelWidth-HudLayout.Edge),y);
@@ -265,6 +272,11 @@ internal static class ActionHistoryOverlay
         var (current,total) = StepCounter.CombatProgress(entries,cursor);
         _progress.Text = $"{current} / {total}";
         _branches.Text=UndoText.Format("branch_count", Journal.Active+1, Journal.Paths.Count);
+        int target = Journal.BeforeCombatIndex();
+        _beforeCombat.Text = UndoText.Get("before_combat");
+        _beforeCombat.Disabled = target < 0 || Journal.Locked || !Journal.CanBrowse;
+        _beforeCombat.TooltipText = target < 0 ? UndoText.Get("no_before_combat")
+            : UndoText.Format("jump",Journal.Log[target].Title);
         if (UndoRedoManager.SnapshotCount > 0)
         {
             _content.AddChild(CreateInitialStateRow(cursor));

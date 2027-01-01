@@ -1,4 +1,6 @@
 {
+  "before_combat": "전투 전으로 돌아가기",
+  "no_before_combat": "전투 전 기록이 없습니다.",
   "dock_side": "좌우 위치 전환",
   "action_history": "행동 기록",
   "close": "닫기",

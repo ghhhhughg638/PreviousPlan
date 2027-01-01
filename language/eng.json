@@ -1,4 +1,6 @@
 {
+  "before_combat": "Return to before combat",
+  "no_before_combat": "No pre-combat history is available.",
   "dock_side": "Switch sides",
   "action_history": "Actions",
   "close": "Close",

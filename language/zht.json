@@ -1,4 +1,6 @@
 {
+  "before_combat": "返回戰鬥前",
+  "no_before_combat": "沒有可用的戰前記錄",
   "dock_side": "切換左右位置",
   "action_history": "動作記錄",
   "close": "關閉",

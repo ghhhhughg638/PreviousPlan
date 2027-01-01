@@ -1,4 +1,6 @@
 {
+  "before_combat": "戦闘前に戻る",
+  "no_before_combat": "戦闘前の履歴がありません。",
   "dock_side": "左右を切り替え",
   "action_history": "戦闘履歴",
   "close": "閉じる",
