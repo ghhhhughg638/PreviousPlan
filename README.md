@@ -65,4 +65,8 @@ mods/
 
 ## 来源
 
-本项目基于 yuudong2 的 [Undo And Restart](https://github.com/yuudong123/Sts2UndoAndRestart/tree/dba2bf194a4b81dd5896be212f781e725037d6c6) 0.115.0.4 开发，保留上游 Git 历史。感谢原作者的战斗快照和撤销实现。上游未标明许可证，本仓库未为上游内容另行授予许可。
+本项目基于 yuudong2 的 [Undo And Restart](https://github.com/yuudong123/Sts2UndoAndRestart/tree/dba2bf194a4b81dd5896be212f781e725037d6c6) 0.115.0.4 开发，保留上游 Git 历史。感谢原作者的战斗快照和撤销实现。
+
+## 许可证
+
+经原作者授权，本分支的模组代码采用 [MIT 许可证](LICENSE)。游戏本体、商标、游戏截图中的美术资源及第三方依赖不在本项目的 MIT 授权范围内。
