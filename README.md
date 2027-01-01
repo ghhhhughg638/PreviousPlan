@@ -2,13 +2,15 @@
 
 《杀戮尖塔 2》回溯模组。打错牌、买错商品或想试另一条路线时，可以回到之前的操作，再决定下一步。
 
-**[下载最新版安装包](https://github.com/ghhhhughg638/PreviousPlan/releases/latest)**　·　[安装与使用](#安装)　·　[实验性联机](#多人联机实验性功能)
+**[Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3867687512)**　·　**[下载最新版安装包](https://github.com/ghhhhughg638/PreviousPlan/releases/latest)**　·　[安装与使用](#安装)　·　[实验性联机](#多人联机实验性功能)
 
 适配 Windows 版 Slay the Spire 2 **v0.115.0**。游戏更新或其他模组改变战斗逻辑后，回溯可能失效。建议先备份存档。
 
 ![战斗中的动作列表、撤销按钮和计数器](docs/previousplan/history.png)
 
 ## 安装
+
+创意工坊版和手动安装版请二选一。已手动安装的玩家，订阅前请先退出游戏，将旧的 `mods/PreviousPlan` 文件夹移到游戏目录外。以下为手动安装步骤。
 
 1. 在 [Releases](https://github.com/ghhhhughg638/PreviousPlan/releases/latest) 的 Assets 下下载以 `PreviousPlan-` 开头的 ZIP。GitHub 自动生成的 Source code 压缩包只含源码。
 2. 退出游戏，在 Steam 库中右键游戏，选择「管理」→「浏览本地文件」。

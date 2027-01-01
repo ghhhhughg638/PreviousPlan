@@ -11,5 +11,6 @@ if ($LASTEXITCODE -ne 0) { throw "Build failed." }
 New-Item -ItemType Directory -Path $stage | Out-Null
 Copy-Item -LiteralPath "$root/bin/Release/net9.0/PreviousPlan.dll","$root/PreviousPlan.json" -Destination $stage
 Copy-Item -LiteralPath "$root/language" -Destination $stage -Recurse
+Copy-Item -LiteralPath "$root/LICENSE" -Destination "$stage/LICENSE.txt"
 Compress-Archive -LiteralPath $stage -DestinationPath $zip -Force
 Get-FileHash -LiteralPath $zip -Algorithm SHA256
