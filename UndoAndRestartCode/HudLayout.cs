@@ -1,4 +1,5 @@
 using Godot;
+using MegaCrit.Sts2.Core.Nodes.Screens.CardSelection;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Combat;
@@ -14,15 +15,32 @@ internal static class HudLayout
 {
     internal const float Edge = 18;
     internal static float Top(Vector2 size) => Mathf.Clamp(size.Y * .105f, 96, 134);
-    internal static bool Blocked => LastChance.Active || Journal.Busy ||
+    internal static bool TransitionBlocked => LastChance.Active || Journal.Busy ||
         NGame.Instance?.Transition.InTransition != false || RoomLifecycle.Changing ||
         NMapScreen.Instance?.IsTraveling == true || NModalContainer.Instance?.OpenModal != null ||
-        NCapstoneContainer.Instance?.InUse == true || NOverlayStack.Instance?.Peek() != null ||
+        NCapstoneContainer.Instance?.InUse == true;
+    internal static bool Blocked => TransitionBlocked || NOverlayStack.Instance?.Peek() != null ||
         NPlayerHand.Instance?.IsInCardSelection == true;
 
-    internal static bool CombatVisible => !Blocked && NMapScreen.Instance?.IsOpen != true &&
+    // Only allow overlays the choice replay service can interrupt and rebuild.
+    internal static bool ChoiceActive => CardChoiceCheckpointService.HasActiveChoice &&
+        !CardChoiceCheckpointService.IsReplayingBeforeTargetChoice &&
+        NOverlayStack.Instance?.Peek() is null or NCombatPileCardSelectScreen or
+            NSimpleCardSelectScreen or NChooseACardSelectionScreen;
+    internal static bool CombatVisible => (!Blocked || (!TransitionBlocked && ChoiceActive)) && NMapScreen.Instance?.IsOpen != true &&
         CombatManager.Instance.IsInProgress && !CombatManager.Instance.IsOverOrEnding &&
         !PlanUi.HistoryOpen && UndoRedoManager.SnapshotCount > 0;
+
+    // Reserve room beneath the top bar while a native tooltip is visible.
+    internal static float RightTop(Vector2 size)
+    {
+        var hovered=NGame.Instance!.GetViewport().GuiGetHoveredControl();
+        var top=NRun.Instance?.GlobalUi?.TopBar;
+        if (hovered != null && top != null && top.IsAncestorOf(hovered) &&
+            hovered.GetGlobalRect().End.X > size.X-640)
+            return Math.Max(Top(size),226);
+        return Top(size);
+    }
 
     internal static Button DockButton(Control parent, Action swap)
     {

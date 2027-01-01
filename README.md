@@ -6,7 +6,18 @@
 
 支持《杀戮尖塔 2》**v0.111.1 至 v0.115.0**。已在正式版 v0.111.1 和测试版 v0.115.0 实测，两个分支共用同一个安装包。游戏更新或其他模组改变战斗逻辑后，回溯可能失效。建议先备份存档。
 
-![战斗中的动作列表、撤销按钮和计数器](docs/previousplan/history.png)
+![战斗中的沙漏、动作列表和步数](docs/previousplan/history.png)
+
+<details>
+<summary>查看地图操作列表、死亡回溯和多人权限界面</summary>
+
+![地图中的操作列表](docs/previousplan/map.png)
+
+![死亡前的回溯确认](docs/previousplan/rewind.png)
+
+![多人战斗中的房主授权](docs/previousplan/multiplayer.png)
+
+</details>
 
 ## 安装
 
@@ -35,7 +46,7 @@ mods/
 | 场景 | 操作 |
 | --- | --- |
 | 战斗 | 按 ← / → 撤销或重做，也可以使用能量球两侧的按钮。拖动按钮可调整位置。 |
-| 动作列表 | 点击右上角「动作列表」，选择要恢复的动作。数字显示本场当前动作和总数，起手为 0 / 0。 |
+| 动作列表 | 点击战斗左侧的沙漏悬浮球打开动作列表。拖动可调整位置。在可回溯的战斗选牌界面也可撤销或重做。数字显示本场当前动作和总数，起手为 0 / 0。 |
 | 死亡 | 有可用记录时可在结算前回到致命操作前。主动放弃和已结算的对局无法恢复。 |
 | 地图、事件和商店 | 打开「操作列表」，展开楼层并选择记录。若要撤销购买或选项，选择它的上一步。地图计数排除战斗内的单次动作。 |
 | 地图笔迹 | 本次游戏中，各幕分别保留最新的画笔标记。同一幕的历史分支共享标记，回溯不会撤销擦除操作。 |
@@ -65,14 +76,14 @@ mods/
 需要支持 .NET 9 的 SDK，以及本机已安装的游戏。在仓库根目录用 PowerShell 运行以下命令，按实际位置修改游戏路径。
 
 ```powershell
-./tools/build-previousplan.ps1 -BetaDll './v1.5.2/PreviousPlan/PreviousPlan.dll' -GameDir 'D:\SteamLibrary\steamapps\common\Slay the Spire 2'
+./tools/build-previousplan.ps1 -BetaGameDir 'D:\Games\Beta' -GameDir 'D:\SteamLibrary\steamapps\common\Slay the Spire 2'
 ```
 
 安装包输出到 `artifacts/`。本分支的入口项目是 `PreviousPlan.csproj`，原项目的构建脚本和文档仅供参考。
 
 ## 来源
 
-双版本构建请使用正式版游戏目录，并将 [v1.5.2 安装包](https://github.com/ghhhhughg638/PreviousPlan/releases/tag/v1.5.2) 解压到项目外的目录，按实际路径传入 `-BetaDll`。测试版沿用该版本的原始 DLL，正式版战斗适配参考了上游 [release-0.111](https://github.com/yuudong123/Sts2UndoAndRestart/tree/3225e32e8d8ae8307eb0f8bfc83e822b94f25436)。
+构建时请提供正式版 v0.111.1 和测试版 v0.115.0 的游戏目录，并使用包含提交 `8da0f64` 的 Git 仓库。脚本会从该提交读取测试版的接口适配代码，两个分支共用当前的界面与回溯控制代码。正式版战斗适配参考了上游 [release-0.111](https://github.com/yuudong123/Sts2UndoAndRestart/tree/3225e32e8d8ae8307eb0f8bfc83e822b94f25436)。
 
 本项目基于 yuudong2 的 [Undo And Restart](https://github.com/yuudong123/Sts2UndoAndRestart/tree/dba2bf194a4b81dd5896be212f781e725037d6c6) 0.115.0.4 开发，保留上游 Git 历史。感谢原作者的战斗快照和撤销实现。
 

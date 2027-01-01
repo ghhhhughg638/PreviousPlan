@@ -107,7 +107,7 @@ internal static class TeamUi
         if(bar.Visible)ScreenButtonsOverlay.PlaceSteps(back,next,counter,size,orb);
         var menu=(HBoxContainer)toggle.GetParent();
         if(menu.Size!=menu.GetCombinedMinimumSize())menu.ResetSize();
-        menu.Position=new(size.X-menu.Size.X-HudLayout.Edge,HudLayout.Top(size));
+        menu.Position=new(size.X-menu.Size.X-HudLayout.Edge,HudLayout.RightTop(size));
         if(!panel.Visible)return;
         status.Text=Team.Broken?UndoText.Get("team_fault"):!Team.Connected?UndoText.Get("peer_version"):Team.Busy || (fight && !Team.Synced)?UndoText.Get("checking"):
             (Team.Host?UndoText.Get("admin"):Team.Can?UndoText.Get("granted"):UndoText.Get("readonly"))+"   ·   "+(fight?UndoText.Get("fight_history"):UndoText.Get("starts"));

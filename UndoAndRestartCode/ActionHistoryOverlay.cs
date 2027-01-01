@@ -27,19 +27,55 @@ internal static class ActionHistoryOverlay
     private static Button _branches = null!;
     private static Label _progress = null!;
     private static bool _isOpen;
-    private static bool _right;
+
+    private static bool _movingOrb;
+    private static Vector2? _pointerStart;
+    private static Vector2 _orbStart;
+    private static Vector2 ClampOrb(Vector2 pos,Vector2 size) =>
+        pos.Clamp(new Vector2(4,86),size-new Vector2(80,80));
+
+    private static void MoveOrb(InputEvent input)
+    {
+        var orb=_tabButton!;
+        var size=orb.GetViewportRect().Size;
+        if(input is InputEventMouseButton {ButtonIndex:MouseButton.Left} m)
+        {
+            if(m.Pressed)
+            {
+                _pointerStart=m.GlobalPosition;
+                _orbStart=orb.Position;
+                _movingOrb=false;
+            }
+            else
+            {
+                if(_pointerStart!=null && _movingOrb)
+                    UndoAndRestartConfig.SaveHistoryOrb(orb.Position/size);
+                _pointerStart=null;
+            }
+        }
+        if(input is InputEventMouseMotion motion && _pointerStart is {} start)
+        {
+            var delta=motion.GlobalPosition-start;
+            if(!_movingOrb && delta.Length()<9)return;
+            _movingOrb=true;
+            orb.Position=ClampOrb(_orbStart+delta,size);
+            orb.AcceptEvent();
+        }
+    }
 
     internal static void Tick()
     {
         if (!GodotObject.IsInstanceValid(_layer)) return;
         bool show = ShouldShowOverlay() && HudLayout.CombatVisible;
+        if (!show) { _pointerStart=null; _movingOrb=false; }
         if (!show && _isOpen) CloseForJump();
         if (show && (!_layer!.Visible || (!_isOpen && !_tabButton!.Visible))) Render();
         _layer!.Visible = show;
         if (show)
         {
             UpdateLayout();
-            _branches.Disabled = _tabButton!.Disabled = !Journal.CanBrowse;
+            _branches.Disabled = !Journal.CanBrowse;
+            _tabButton!.Disabled = !Journal.CanBrowse && !HudLayout.ChoiceActive;
         }
     }
 
@@ -81,14 +117,16 @@ internal static class ActionHistoryOverlay
         {
             Name = "UndoAndRestartActionHistoryTab",
             TooltipText = UndoText.Get("action_history"),
-            CustomMinimumSize = new Vector2(64f, 64f),
+            CustomMinimumSize = new Vector2(76,76),
+            Size = new Vector2(76,76),
             FocusMode = Control.FocusModeEnum.None,
             MouseFilter = Control.MouseFilterEnum.Stop,
         };
         ApplyTabStyle(_tabButton);
 
         _tabButton.AddThemeFontSizeOverride("font_size",19);
-        _tabButton.Pressed += Toggle;
+        _tabButton.GuiInput += MoveOrb;
+        _tabButton.Pressed += () => { if(!_movingOrb)Toggle(); };
 
         _panel = new PanelContainer
         {
@@ -172,19 +210,25 @@ internal static class ActionHistoryOverlay
 
         Vector2 size = NGame.Instance.GetViewportRect().Size;
         float tabY = HudLayout.Top(size);
-        var top=NRun.Instance?.GlobalUi?.TopBar;
-        var timer=top?.GetNodeOrNull<Control>("RightAlignedStuff/TimerContainer/TimerIcon");
-        var boss=top?.GetNodeOrNull<Control>("LeftAlignedStuff/RoomIcons/BossIcon/Icon");
-        var anchor=timer?.GetGlobalRect()??new Rect2(size.X-420,0,40,80);
-        float x=anchor.Position.X-92;
-        _tabButton.Position = x>(boss?.GetGlobalRect().End.X??0)+12
-            ? new Vector2(x,anchor.GetCenter().Y-32)
-            : new Vector2(size.X-86,tabY+34);
+        var energy = ScreenButtonsOverlay.EnergyOrbRect();
+        float centerY = (energy?.GetCenter().Y ?? size.Y-210) - 364;
+        if (_pointerStart==null)
+            _tabButton.Position = UndoAndRestartConfig.HistoryOrbPosition is {} saved
+                ? ClampOrb(saved*size,size)
+                : new Vector2(12,Mathf.Clamp(centerY-38,tabY+60,size.Y-180));
         if (!_isOpen) return;
-        float y = _right ? tabY : Math.Max(tabY, size.Y * .167f);
-        float height = Math.Min(PanelHeight, Math.Max(220, size.Y * .677f - y));
-        _panel.Size = new Vector2(PanelWidth, Math.Min(height, Math.Max(240, (_content?.GetCombinedMinimumSize().Y ?? 0) + 130)));
-        _panel.Position = new Vector2(_right ? size.X - _panel.Size.X - HudLayout.Edge : HudLayout.Edge, y);
+        var ball = _tabButton.Position;
+        const float gap = 10;
+        // Follow the orb. Prefer the upper corner so the eye and step buttons stay free.
+        bool extendLeft = ball.X + _tabButton.Size.X + gap + PanelWidth > size.X - HudLayout.Edge;
+        float x = extendLeft ? ball.X - gap - PanelWidth : ball.X + _tabButton.Size.X + gap;
+        float top = extendLeft ? HudLayout.RightTop(size) : tabY;
+        float bottom = Math.Min(size.Y - HudLayout.Edge,ball.Y - gap);
+        float height = Math.Clamp((_content?.GetCombinedMinimumSize().Y ?? 0)+130,
+            240, Math.Max(240,Math.Min(PanelHeight,bottom-top)));
+        _panel.Size = new Vector2(PanelWidth,height);
+        float y = Math.Max(top,bottom-_panel.Size.Y);
+        _panel.Position = new Vector2(Mathf.Clamp(x,HudLayout.Edge,size.X-PanelWidth-HudLayout.Edge),y);
     }
 
     private static void Render()
@@ -206,7 +250,7 @@ internal static class ActionHistoryOverlay
 
         _title.Text=_tabButton.TooltipText=UndoText.ActionHistory;
         if(DefeatPanel.Hourglass() is {} glass && _tabButton.Icon!=glass) _tabButton.Icon=glass;
-        _tabButton.Visible = !_isOpen;
+        _tabButton.Visible = true;
         _panel.Visible = _isOpen;
 
         UiStyle.ApplyGameFont(_tabButton, FontType.Bold);
@@ -299,14 +343,27 @@ internal static class ActionHistoryOverlay
 
     private static void ApplyTabStyle(Button button)
     {
-        foreach(var state in new[]{"normal","hover","pressed","focus","disabled"})
-            button.AddThemeStyleboxOverride(state,new StyleBoxEmpty());
+        StyleBoxFlat Ring(string fill,string rim)
+        {
+            var style=UiStyle.CreateFlatStyle(new Color(fill),new Color(rim),3,38);
+            style.SetContentMarginAll(4);
+            style.ShadowColor=new Color("020911aa");
+            style.ShadowSize=5;
+            style.ShadowOffset=new Vector2(0,3);
+            return style;
+        }
+        button.AddThemeStyleboxOverride("normal",Ring("112731f5","b59458"));
+        button.AddThemeStyleboxOverride("hover",Ring("204151","f4d28c"));
+        button.AddThemeStyleboxOverride("pressed",Ring("0c1d26","d3ac64"));
+        button.AddThemeStyleboxOverride("disabled",Ring("14242bee","667276"));
+        button.AddThemeStyleboxOverride("focus",new StyleBoxEmpty());
+        button.Draw+=()=>button.DrawArc(button.Size/2,32,0,Mathf.Tau,64,new Color("799aa77a"),1.5f,true);
         button.Icon=DefeatPanel.Hourglass()??PlanIcons.Native(PlanIcons.Mark.History);
         button.IconAlignment=HorizontalAlignment.Center;
-        button.AddThemeConstantOverride("icon_max_width",52);
+        button.AddThemeConstantOverride("icon_max_width",54);
         button.MouseDefaultCursorShape=Control.CursorShape.PointingHand;
         button.AddThemeColorOverride("icon_hover_color",new Color(1.4f,1.4f,1.4f));
-        button.MouseEntered+=()=>{button.PivotOffset=button.Size/2;button.Scale=Vector2.One*1.1f;};
+        button.MouseEntered+=()=>{button.PivotOffset=button.Size/2;button.Scale=Vector2.One*1.06f;};
         button.MouseExited+=()=>button.Scale=Vector2.One;
     }
 
@@ -330,8 +387,10 @@ internal static class ActionHistoryOverlay
             Name="PreviousPlanCloseHistory", TooltipText=UndoText.Close,
             FocusMode=Control.FocusModeEnum.None, MouseDefaultCursorShape=Control.CursorShape.PointingHand
         };
-        var dock=HudLayout.DockButton(header,()=>{_right=!_right;UpdateLayout();PlanUi.Reveal(_panel!);});
-        dock.Position=new Vector2(0,2);
+        var marker=new TextureRect { Texture=PlanIcons.Get(PlanIcons.Mark.History,32),
+            Position=new Vector2(5,7),Size=new Vector2(30,30),MouseFilter=Control.MouseFilterEnum.Ignore,
+            ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,StretchMode=TextureRect.StretchModeEnum.KeepAspectCentered };
+        header.AddChild(marker);
         header.AddChild(close);
         close.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
         close.OffsetLeft=-44; close.OffsetRight=0; close.OffsetTop=0; close.OffsetBottom=44;
@@ -555,7 +614,7 @@ internal static class ActionHistoryOverlay
             return;
         }
 
-        if (snapshotIndex!=UndoRedoManager.CurrentSnapshotIndex && Journal.CanBrowse)
+        if (snapshotIndex!=UndoRedoManager.CurrentSnapshotIndex && (Journal.CanBrowse || HudLayout.ChoiceActive))
         {
             // A tile's GuiInput is still dispatching. Defer freeing the tile
             // until the normal history refresh so its input target stays valid.

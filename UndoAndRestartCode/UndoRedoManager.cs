@@ -462,6 +462,10 @@ internal static partial class UndoRedoManager
             return null;
         }
 
+        // A pending choice is already navigable. RecordCardChoice updates it in place.
+        ActionEntries.Add(new ActionHistoryEntry(ActionHistoryEntryKind.CardChoice,
+            UndoText.CardChoice, UndoText.CardChoice, GetPlayerTurnNumber(state),
+            sourceModel: replayPoint.Sequence.FallbackSourceModel) { SnapshotIndex = _cursor });
         MainFile.Logger.Info(
             $"Registered card choice checkpoint {_cursor + 1}/{Checkpoints.Count}: choice {replayPoint.ChoiceOrdinal + 1}.");
         ActionHistoryOverlay.Refresh();

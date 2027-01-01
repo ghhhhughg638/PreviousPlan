@@ -36,19 +36,13 @@ internal static class PlanUi
     internal static void ShowBranches()
     {
         if(!GodotObject.IsInstanceValid(panel))return;
-        slide?.Kill();ChooseSide();open=true;choose=true;preview=Journal.Active;rev=-1;folded.Clear();scroll.ScrollVertical=0;
+        slide?.Kill();open=true;choose=true;preview=Journal.Active;rev=-1;folded.Clear();scroll.ScrollVertical=0;
         panel.Visible=true;Reveal(panel);
     }
     static Tween? slide;
     static bool open;
     internal static bool HistoryOpen => open;
     static bool left;
-    static bool? preferredLeft;
-    static void ChooseSide()
-    {
-        var map = MegaCrit.Sts2.Core.Nodes.Screens.Map.NMapScreen.Instance;
-        left = preferredLeft ?? (Journal.OnMap && map?.GetNodeOrNull<Control>("MapLegend")?.IsVisibleInTree()==true);
-    }
     static Control? focusRow;
     static string message="";
     static ulong until, retry;
@@ -120,7 +114,7 @@ internal static class PlanUi
                 return;
             }
             slide?.Kill();
-            ChooseSide();open=true;choose=false;preview=Journal.Active;folded.Clear();scroll.ScrollVertical=0;expanded=Journal.Log.ElementAtOrDefault(Journal.Cursor)?.Floor;
+            open=true;choose=false;preview=Journal.Active;folded.Clear();scroll.ScrollVertical=0;expanded=Journal.Log.ElementAtOrDefault(Journal.Cursor)?.Floor;
             rev=-1;panel.Visible=true;Reveal(panel);
         },19,true);
         prev.CustomMinimumSize=next.CustomMinimumSize=new Vector2(110,44);
@@ -141,7 +135,7 @@ internal static class PlanUi
         panel.AddThemeStyleboxOverride("panel",Box("0b1a24f5","88734f",14));layer.AddChild(panel);
         var body=new VBoxContainer();panel.AddChild(body);
         var head=new HBoxContainer();body.AddChild(head);
-        HudLayout.DockButton(head,()=>{left=!left;preferredLeft=left;Reveal(panel);});
+        HudLayout.DockButton(head,()=>{left=!left;Reveal(panel);});
         caption=new Label{ClipText=true,Text=UndoText.Get("operations"),SizeFlagsHorizontal=Control.SizeFlags.ExpandFill};
         UiStyle.ApplyGameFont(caption,FontType.Bold);caption.TextOverrunBehavior=TextServer.OverrunBehavior.TrimEllipsis;
         caption.AddThemeColorOverride("font_color",new Color("ffda88"));head.AddChild(caption);
@@ -306,9 +300,10 @@ internal static class PlanUi
             prev.Disabled=Journal.Locked || Journal.Cursor<=0;
             next.Disabled=Journal.Locked || Journal.Cursor+1>=Journal.Log.Count;
             list.TooltipText=list.Text=open?UndoText.Get("collapse"):UndoText.Get("operations");
-            float y=HudLayout.Top(size);
+            float y=left ? HudLayout.Top(size) : HudLayout.RightTop(size);
             if(bar.Size!=bar.GetCombinedMinimumSize())bar.ResetSize();
-            bar.Position=new Vector2(size.X-bar.Size.X-HudLayout.Edge,y);
+            float end=left ? HudLayout.Edge+Math.Max(bar.Size.X,432) : size.X-HudLayout.Edge;
+            bar.Position=new Vector2(end-bar.Size.X,y);
             if(!open)return;
 
             restart.Visible=!choose && preview==Journal.Active && Journal.OnMap && UndoAndRestartConfig.EnableRestartButton && Journal.Start>=0;
@@ -316,10 +311,11 @@ internal static class PlanUi
             restart.TooltipText=UndoText.Get("restart_hint");
             if(syncState.Text!=Journal.SyncStatus)syncState.TooltipText=syncState.Text=Journal.SyncStatus;
             if(rev!=Journal.Revision)Draw();
-            float top=Math.Max(y+bar.Size.Y+10,left?size.Y*.17f:0);
+            float top=bar.Position.Y+bar.Size.Y+10;
             float limit=Math.Min(630,size.Y*(left ? .664f : .79f)-top);
-            panel.Size=new Vector2(Math.Min(left?404:432,size.X-48),Math.Clamp(rows.GetCombinedMinimumSize().Y+130,185,Math.Max(185,limit)));
-            panel.Position=new Vector2(left ? HudLayout.Edge : size.X-panel.Size.X-HudLayout.Edge,top);
+            panel.Size=new Vector2(Math.Min(432,size.X-48),Math.Clamp(rows.GetCombinedMinimumSize().Y+130,185,Math.Max(185,limit)));
+            panel.Position=new Vector2(Math.Max(HudLayout.Edge,end-panel.Size.X),top);
+            panel.PivotOffset=new Vector2(panel.Size.X-list.Size.X/2,0);
             if(focusRow!=null && scroll.Size.Y>0 && focusRow.Size.Y>0){
                 scroll.EnsureControlVisible(focusRow);
                 focusRow=null;

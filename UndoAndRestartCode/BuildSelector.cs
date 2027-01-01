@@ -14,9 +14,9 @@ internal static class BuildSelector
     internal static bool StartBetaIfNeeded()
     {
         if (!NeedsBeta(typeof(RunManager))) return false;
-        // The packaged v1.5.2 binary keeps its original assembly identity.
+        // Both implementations must come from the same build.
         var beta = AppDomain.CurrentDomain.GetAssemblies().SingleOrDefault(a =>
-            a.GetName().Name == "PreviousPlan" && a.GetName().Version == new Version(1,5,2,0))
+            a.GetName().Name == "PreviousPlan" && a.GetName().Version == typeof(BuildSelector).Assembly.GetName().Version)
             ?? throw new InvalidOperationException("Missing PreviousPlan.Beta.dll. Reinstall the complete mod.");
         var entry = beta.GetType("UndoAndRestartCode.MainFile", throwOnError: true)!;
         entry.GetMethod("Initialize", BindingFlags.Static | BindingFlags.Public)!.Invoke(null, null);

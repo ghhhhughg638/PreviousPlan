@@ -23,6 +23,7 @@ internal static class UndoAndRestartConfig
     /// <summary>Dragged Undo button position as a fraction of the viewport; null = beside the energy orb.</summary>
     public static Vector2? ScreenUndoButtonPosition { get; private set; }
     public static Vector2? ScreenRedoButtonPosition { get; private set; }
+    public static Vector2? HistoryOrbPosition { get; private set; }
     /// <summary>
     /// Dragged top-bar restart button: how far its left edge is left of the leftmost
     /// top-right icon, in top bar units; null = right beside that icon. (Up to
@@ -52,6 +53,7 @@ internal static class UndoAndRestartConfig
             EnableRestartButton = settings.EnableRestartButton ?? EnableScreenButtons;
             ScreenUndoButtonPosition = ToVector(settings.ScreenUndoButtonPosition);
             ScreenRedoButtonPosition = ToVector(settings.ScreenRedoButtonPosition);
+            HistoryOrbPosition = ToVector(settings.HistoryOrbPosition);
             ScreenRestartButtonOffset = settings.ScreenRestartButtonOffset is { } offset && float.IsFinite(offset) ? Math.Max(0f, offset) : null;
         }
         catch (Exception ex)
@@ -126,8 +128,16 @@ internal static class UndoAndRestartConfig
         return false;
     }
 
+    internal static void SaveHistoryOrb(Vector2 position)
+    {
+        HistoryOrbPosition = position;
+        Save();
+    }
+
     public static bool ResetScreenButtonPositions()
     {
+        var oldOrb = HistoryOrbPosition;
+        HistoryOrbPosition = null;
         float? oldRestart = ScreenRestartButtonOffset;
         ScreenRestartButtonOffset = null;
         if (SaveScreenButtonPositions(null, null))
@@ -135,6 +145,7 @@ internal static class UndoAndRestartConfig
             return true;
         }
 
+        HistoryOrbPosition = oldOrb;
         ScreenRestartButtonOffset = oldRestart;
         return false;
     }
@@ -167,6 +178,7 @@ internal static class UndoAndRestartConfig
                 EnableRestartButton = EnableRestartButton,
                 ScreenUndoButtonPosition = FromVector(ScreenUndoButtonPosition),
                 ScreenRedoButtonPosition = FromVector(ScreenRedoButtonPosition),
+                HistoryOrbPosition = FromVector(HistoryOrbPosition),
                 ScreenRestartButtonOffset = ScreenRestartButtonOffset,
             }, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(ConfigPath, json);
@@ -190,6 +202,7 @@ internal static class UndoAndRestartConfig
         public bool? EnableRestartButton { get; set; }
         public float[]? ScreenUndoButtonPosition { get; set; }
         public float[]? ScreenRedoButtonPosition { get; set; }
+        public float[]? HistoryOrbPosition { get; set; }
         public float? ScreenRestartButtonOffset { get; set; }
     }
 }
