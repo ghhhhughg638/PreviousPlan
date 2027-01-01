@@ -15,10 +15,11 @@ namespace UndoAndRestartCode;
 
 public sealed class PlanPacket : INetMessage
 {
-    internal enum Code : byte { Hello, Policy, Request, Prepare, Ready, Apply, Applied, Reject, Abort, Finish, Denied }
+    internal enum Code : byte { Hello, Policy, Request, Prepare, Ready, Apply, Applied, Reject, Abort, Finish, Denied, Records, Shared }
     internal Code Op;
     internal uint Serial, Hash, Sequence, Target, TargetSequence;
     internal ulong Mask;
+    internal ulong[] Keys=[];
     public bool ShouldBroadcast=>false;
     public bool ShouldBuffer=>false;
     public NetTransferMode Mode=>NetTransferMode.Reliable;
@@ -27,11 +28,21 @@ public sealed class PlanPacket : INetMessage
     {
         w.WriteByte((byte)Op);w.WriteUInt(Serial);w.WriteUInt(Hash);w.WriteUInt(Sequence);
         w.WriteUInt(Target);w.WriteUInt(TargetSequence);w.WriteULong(Mask);
+        if(Op is Code.Records or Code.Shared){
+            w.WriteByte(checked((byte)Keys.Length));
+            foreach(var key in Keys)w.WriteULong(key);
+        }
     }
     public void Deserialize(PacketReader r)
     {
         Op=(Code)r.ReadByte();Serial=r.ReadUInt();Hash=r.ReadUInt();Sequence=r.ReadUInt();
         Target=r.ReadUInt();TargetSequence=r.ReadUInt();Mask=r.ReadULong();
+        if(Op is Code.Records or Code.Shared){
+            int count=r.ReadByte();
+            if(count>40)throw new InvalidDataException("Invalid history size");
+            Keys=new ulong[count];
+            for(int i=0;i<count;i++) Keys[i]=r.ReadULong();
+        }
     }
 }
 
@@ -53,7 +64,7 @@ internal static class PlanTransport
     static void Finalizer(ulong? __state)=>Peer=__state;
 }
 [HarmonyPatch]
-internal static class Team
+internal static partial class Team
 {
     internal record Point(uint Hash,uint Sequence,string Text,CombatSnapshot Snapshot);
     internal static readonly List<Point> History=new();
@@ -76,7 +87,7 @@ internal static class Team
     static CombatState? combat;
     static string action="";
     static (uint,uint,int)? marker;
-    static bool broken;
+    internal static bool Broken {get;private set;}
     sealed class Move(PlanPacket packet,IDisposable scope,Point from,Point to)
     {
         public readonly PlanPacket Packet=packet;
@@ -84,6 +95,7 @@ internal static class Team
         public readonly Point From=from,To=to;
         public readonly CancellationTokenSource Stop=new();
         public bool Applied,Running,Aborted;
+        public readonly Dictionary<ulong,ulong> Results=new();
     }
     static Move? op;
     static ulong Bit(ulong id)=>Array.IndexOf(Players,id) is int i && i>=0 && i<64 ? 1UL<<i : 0;
@@ -120,17 +132,17 @@ internal static class Team
     }
     static void Disconnected(ulong id)
     {
-        hello.Remove(id);Connected=false;Policy=0;Grants=0;Revision++;
+        hello.Remove(id);reports.Remove(id);Connected=false;Idle=false;Policy=0;Grants=0;Revision++;
         resetPending=true;
         if(Busy)Abort();
     }
     static void Reset(CombatState? s)
     {
-        combat=s;History.Clear();Cursor=-1;marker=null;Idle=broken=false;action="";Revision++;
+        ClearShared();combat=s;History.Clear();Cursor=-1;marker=null;Idle=Broken=false;action="";Revision++;
     }
     internal static void Permit(int mode,ulong toggle=0,bool flip=false)
     {
-        if(!Host || !Connected || Busy || mode<0 || mode>2)return;
+        if(!Host || !Connected || !Full() || Busy || mode<0 || mode>2)return;
         Policy=mode;
         if(flip && mode==2 && toggle!=Owner)Grants^=Bit(toggle);
         Publish();
@@ -141,7 +153,7 @@ internal static class Team
     {
         Connected=Full() && Players.All(hello.Contains);
         Revision++;
-        if(net!.IsConnected)net.SendMessage(new PlanPacket{Op=PlanPacket.Code.Policy,Mask=Grants,Serial=(uint)Policy,Hash=Connected?1u:0u});
+        if(net!.IsConnected)net.SendMessage(new PlanPacket{Op=PlanPacket.Code.Policy,Target=VersionId,Mask=Grants,Serial=(uint)Policy,Hash=Connected?1u:0u});
     }
     internal static void Observe(GameAction a,string why)
     {
@@ -175,12 +187,13 @@ internal static class Team
                     if(net.IsConnected){hello.Add(net.NetId);if(Host)Publish();}
                 }
             }
-            else if(!Host && !Connected)net.SendMessage(new PlanPacket{Op=PlanPacket.Code.Hello,Serial=140});
+            else if(!Host && !Connected)net.SendMessage(new PlanPacket{Op=PlanPacket.Code.Hello,Serial=VersionId});
         }
-        Idle=Connected && !broken && s!=null && UndoRedoManager.TeamReady(s);
-        if(!Idle || marker==Stamp())return;
+        Idle=Connected && !Broken && s!=null && UndoRedoManager.TeamReady(s);
+        if(!Idle)return;
         try{
-            var hash=Hash();marker=Stamp();
+            if(marker==Stamp()){SyncRecords(now);return;}
+            var hash=Hash();marker=Stamp();InvalidateShared();
             if(Cursor<0 || History[Cursor].Hash!=hash){
                 var snap=CombatSnapshot.Capture(s!,"team");
                 History.RemoveRange(Cursor+1,History.Count-Cursor-1);
@@ -188,18 +201,21 @@ internal static class Team
                 if(History.Count>40)History.RemoveAt(0);
                 Cursor=History.Count-1;Revision++;
             }
-            action="";
+            action="";SyncRecords(now);
         }catch(Exception e){Fault(e);}
     }
     static void Fault(Exception e)
     {
-        MainFile.Logger.Error("Team history: "+e);broken=true;Idle=false;Revision++;
+        MainFile.Logger.Error("Team history: "+e);Broken=true;Idle=false;Revision++;
         PlanUi.Status(UndoText.Get("team_fault"));
     }
-    internal static bool Step(int dir)=>Jump(Cursor+dir);
+    internal static bool Step(int dir){
+        var index=SharedCursor+dir;
+        return Jump(Synced && index>=0 && index<Shared.Count ? Shared[index] : -1);
+    }
     internal static bool Jump(int index)
     {
-        if(!Can || Busy || !Idle || index<0 || index>=History.Count || index==Cursor){
+        if(!Can || Busy || !Idle || !Synced || !Shared.Contains(index) || index<0 || index>=History.Count || index==Cursor){
             PlanUi.Status(!Connected?UndoText.Get("waiting"):!Can?UndoText.Get("permission"):UndoText.Get("not_ready"));return true;
         }
         var p=new PlanPacket{Op=PlanPacket.Code.Request,Hash=History[Cursor].Hash,Sequence=Stamp().Item1,
@@ -213,7 +229,7 @@ internal static class Team
            !UndoRedoManager.TeamReady(combat) || Stamp()!=marker || Stamp().Item1!=p.Sequence ||
            History[Cursor].Hash!=p.Hash || Hash()!=p.Hash || LiveStamp()!=p.Mask)return false;
         var target=History.FindLast(x=>x.Hash==p.Target && x.Sequence==p.TargetSequence);
-        if(target==null || target==History[Cursor])return false;
+        if(target==null || target==History[Cursor] || !Synced || !Shared.Contains(History.IndexOf(target)))return false;
         op=new(p,UndoRedoManager.LockTeam(combat),History[Cursor],target);
         deadline=Time.GetTicksMsec()+12000;acks.Clear();Revision++;
         return true;
@@ -224,16 +240,21 @@ internal static class Team
         if(!TryLock(p)){PlanUi.Status(UndoText.Get("no_common"));net!.SendMessage(new PlanPacket{Op=PlanPacket.Code.Denied});return;}
         net!.SendMessage(p);
     }
-    static void Send(PlanPacket.Code code)=>net!.SendMessage(new PlanPacket{Op=code,Serial=op!.Packet.Serial});
+    static void Send(PlanPacket.Code code)=>net!.SendMessage(new PlanPacket{Op=code,Serial=op!.Packet.Serial,Mask=code==PlanPacket.Code.Applied?LiveStamp():0});
     static void Receive(PlanPacket p,ulong sender)
     {
         try{
             if(net==null || !net.IsConnected || sender==net.NetId || Bit(sender)==0)return;
             if(Host){
                 if(PlanTransport.Peer!=sender)return;
-                if(p.Op==PlanPacket.Code.Hello && p.Serial==140){
+                if(p.Op==PlanPacket.Code.Hello && p.Serial==VersionId){
                     hello.Add(sender);
                     Publish();return;
+                }
+                if(p.Op==PlanPacket.Code.Records && Connected && !Busy && p.Serial==VersionId){
+                    reports[sender]=p;
+                    if(Idle)SyncRecords(Time.GetTicksMsec(),true);
+                    return;
                 }
                 if(p.Op==PlanPacket.Code.Request){
                     if(!Busy && Connected && Allowed(sender))Begin(p);
@@ -243,13 +264,18 @@ internal static class Team
                 if(op==null || op.Packet.Serial!=p.Serial || op.Aborted)return;
                 if(p.Op==PlanPacket.Code.Reject){Abort();return;}
                 if(p.Op==(op.Applied?PlanPacket.Code.Applied:PlanPacket.Code.Ready)){
+                    if(op.Applied)op.Results[sender]=p.Mask;
                     acks.Add(sender);Advance();
                 }
                 return;
             }
             if(sender!=Owner)return;
-            if(p.Op==PlanPacket.Code.Policy && p.Serial<=2){
+            if(p.Op==PlanPacket.Code.Policy && p.Serial<=2 && p.Target==VersionId){
                 Policy=(int)p.Serial;Grants=p.Mask;Connected=p.Hash==1 && Full();Revision++;return;
+            }
+            if(p.Op==PlanPacket.Code.Shared && p.Serial==VersionId && Connected && !Busy){
+                if(CurrentReport(p))SetShared(p.Keys);
+                return;
             }
             if(p.Op==PlanPacket.Code.Denied){PlanUi.Status(UndoText.Get("denied"));return;}
             if(p.Op==PlanPacket.Code.Prepare && p.Serial>seen){
@@ -274,7 +300,11 @@ internal static class Team
         if(!Full() || !R.ActionQueueSet.IsEmpty || (!op.Applied && LiveStamp()!=op.Packet.Mask)){Abort();return;}
         acks.Clear();
         if(!op.Applied){Send(PlanPacket.Code.Apply);_=Apply(op);}
-        else{Send(PlanPacket.Code.Finish);Finish();}
+        else{
+            var after=LiveStamp();
+            if(op.Results.Count!=Players.Length-1 || op.Results.Values.Any(v=>v!=after)){Abort();return;}
+            Send(PlanPacket.Code.Finish);Finish();
+        }
     }
     static async Task Restore(Move m,Point point)
     {
@@ -303,7 +333,7 @@ internal static class Team
     static void Finish()
     {
         Cursor=History.IndexOf(op!.To);marker=Stamp();action="";
-        Release(op);PlanUi.Status(UndoText.Format("team_done",History[Cursor].Text));
+        InvalidateShared();Release(op);PlanUi.Status(UndoText.Format("team_done",History[Cursor].Text));
     }
     static void Abort(bool notify=true)
     {
@@ -319,7 +349,7 @@ internal static class Team
             if(m.Applied && combat==CombatManager.Instance.DebugOnlyGetState())await Restore(m,m.From);
             PlanUi.Status(UndoText.Get("team_abort"));
         }catch(Exception e){Fault(e);}
-        finally{if(m==op)Release(m);}
+        finally{if(m==op){InvalidateShared();Release(m);}}
     }
     static void Release(Move m)
     {

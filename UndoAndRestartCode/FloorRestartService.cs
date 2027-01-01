@@ -134,7 +134,7 @@ internal static class FloorRestartService
 
             SerializableRun save = history ?? result.SaveData!;
             SerializableRoom? roomToRestore = history == null ? GetRoomToRestore(save) : null;
-            SerializableMapDrawings? savedDrawings = CaptureMapDrawings();
+            var savedDrawings = Journal.DrawingsForRestart(save);
             List<(uint CombatId, Vector2 Position)> savedEnemyPositions = CaptureEnemyPositions();
 
             MainFile.Logger.Info("Cleaning up current run scene for history navigation.");
@@ -177,13 +177,13 @@ internal static class FloorRestartService
             // Demon's dominion) begin recording right away. Resetting afterwards
             // dropped that recording, so the choice had no checkpoint to undo to.
             UndoRedoManager.Reset();
-            if (map) {runState.ActFloor=runState.VisitedMapCoords.Count>0 ? runState.VisitedMapCoords[^1].row+1 : 0; await runManager.EnterRoom(new MapRoom());}
+            if (map) {runState.ActFloor=runState.VisitedMapCoords.Count>0 ? runState.VisitedMapCoords[^1].row+1 : 0; await runManager.EnterRoom(Journal.CreateHistoryMap());}
             else await runManager.LoadIntoLatestMapCoord(restoredRoom);
             hasUsableRun = true;
             if (history == null) {
                 RestoreEnemyPositions(savedEnemyPositions);
-                RestoreMapDrawings(savedDrawings);
             }
+            RestoreMapDrawings(savedDrawings);
             await game.Transition.FadeIn(0.8f, FadeTransitionPath);
             fadedOut = false;
             await RestoreMapMarker(runState);
@@ -313,19 +313,6 @@ internal static class FloorRestartService
         }
     }
 
-    private static SerializableMapDrawings? CaptureMapDrawings()
-    {
-        try
-        {
-            return NRun.Instance?.GlobalUi?.MapScreen?.Drawings?.GetSerializableMapDrawings();
-        }
-        catch (Exception ex)
-        {
-            MainFile.Logger.Warn($"Failed to capture map drawings: {ex.Message}");
-            return null;
-        }
-    }
-
     private static void RestoreMapDrawings(SerializableMapDrawings? drawings)
     {
         if (drawings == null)
@@ -335,7 +322,11 @@ internal static class FloorRestartService
 
         try
         {
-            NRun.Instance?.GlobalUi?.MapScreen?.Drawings?.LoadDrawings(drawings);
+            var canvas = NRun.Instance?.GlobalUi?.MapScreen?.Drawings;
+            if (canvas == null) return;
+            // Replace any older strokes loaded by the room, including after an erase.
+            canvas.ClearAllLines();
+            canvas.LoadDrawings(drawings);
         }
         catch (Exception ex)
         {

@@ -10,15 +10,15 @@ namespace UndoAndRestartCode;
 
 /// <summary>
 /// Optional on-screen Undo / Redo buttons, for players without a keyboard (touch
-/// screens, remote play). On by default. They start beside the energy orb and can
+/// screens, remote play). On by default. They start above the energy orb and can
 /// be dragged anywhere; a press that moves less than <see cref="DragThreshold"/>
 /// still counts as a click. Refreshed with the action history overlay whenever
 /// the undo history changes.
 /// </summary>
 internal static class ScreenButtonsOverlay
 {
-    private const float ButtonWidth = 88f;
-    private const float ButtonHeight = 54f;
+    private const float ButtonWidth = 94f;
+    private const float ButtonHeight = 56f;
     private const int IconSize = 46;
     private const float ArrowSize = 40f;
     private const string SlabTexturePath = "res://images/packed/combat_ui/end_turn_button.png";
@@ -26,7 +26,7 @@ internal static class ScreenButtonsOverlay
     /// <summary>Opaque area of the end-turn slab texture and the width of its pointed ends.</summary>
     private static readonly Rect2 SlabRegion = new(46f, 43f, 420f, 170f);
     private const int SlabPointMargin = 72;
-    private const float Gap = 6f;
+    private const float Gap = 2f;
     private const float Margin = 4f;
     private const float DragThreshold = 12f;
 
@@ -36,6 +36,7 @@ internal static class ScreenButtonsOverlay
     private static Button? _redoButton;
     private static bool _loggedLayout;
     private static bool _watchingFrames;
+    private static Vector2 lastViewport;
 
     private static readonly Dictionary<Button, VanillaSkin> Skins = new();
 
@@ -76,7 +77,7 @@ internal static class ScreenButtonsOverlay
                 return;
             }
 
-            _layer.Visible = true;
+            _layer.Visible = HudLayout.CombatVisible;
             _undoButton.Text = _undoButton.TooltipText = UndoText.InputUndo;
             _redoButton.Text = _redoButton.TooltipText = UndoText.InputRedo;
             int cursor = UndoRedoManager.CurrentSnapshotIndex;
@@ -114,12 +115,15 @@ internal static class ScreenButtonsOverlay
     /// The undo history only refreshes the buttons when it changes, so the end of
     /// combat (last enemy down, death, escape) is caught here, on the frame it happens.
     /// </summary>
-    private static void HideWhenCombatEnds()
+    private static void TickVisibility()
     {
-        if (_layer != null && GodotObject.IsInstanceValid(_layer) && _layer.Visible && !ShouldShow())
-        {
-            _layer.Visible = false;
-        }
+        if (!GodotObject.IsInstanceValid(_layer)) return;
+        if (!ShouldShow() || !HudLayout.CombatVisible) { _layer!.Visible=false; return; }
+        if (!_layer!.Visible) Refresh();
+        if (Viewport()!=lastViewport) UpdateLayout();
+        bool locked=!Journal.CanBrowse && !CardChoiceCheckpointService.HasActiveChoice;
+        _undoButton!.Disabled=locked || UndoRedoManager.CurrentSnapshotIndex<=0;
+        _redoButton!.Disabled=locked || UndoRedoManager.CurrentSnapshotIndex>=UndoRedoManager.SnapshotCount-1;
     }
 
     private static void EnsureCreated()
@@ -144,14 +148,13 @@ internal static class ScreenButtonsOverlay
         if (!_watchingFrames)
         {
             _watchingFrames = true;
-            NGame.Instance.GetTree().ProcessFrame += HideWhenCombatEnds;
+            NGame.Instance.GetTree().ProcessFrame += TickVisibility;
         }
     }
 
     /// <summary>
     /// Saved positions are fractions of the viewport, so they survive resolution
-    /// and window size changes. Without one, Undo sits left of the energy orb and
-    /// Redo right of it.
+    /// and window size changes. Without one, the buttons flank the energy orb at staggered heights.
     /// </summary>
     private static void UpdateLayout()
     {
@@ -162,14 +165,8 @@ internal static class ScreenButtonsOverlay
 
         Vector2 viewport = Viewport();
         Rect2 orb = EnergyOrbRect() ?? new Rect2(100f, 806f, 128f, 128f);
-        float y = orb.GetCenter().Y - ButtonHeight / 2f;
-        Vector2 undoDefault = new(orb.Position.X - ButtonWidth - Gap, y);
-        Vector2 redoDefault = new(orb.End.X + Gap, y);
-        _undoButton.Size = new Vector2(ButtonWidth, ButtonHeight);
-        _redoButton.Size = new Vector2(ButtonWidth, ButtonHeight);
-        _undoButton.Position = Clamp(UndoAndRestartConfig.ScreenUndoButtonPosition is { } undo ? undo * viewport : undoDefault, viewport);
-        _redoButton.Position = Clamp(UndoAndRestartConfig.ScreenRedoButtonPosition is { } redo ? redo * viewport : redoDefault, viewport);
-        PlaceCounter(viewport,orb);
+        lastViewport=viewport;
+        PlaceSteps(_undoButton,_redoButton,_counter,viewport,orb);
         if (!_loggedLayout)
         {
             _loggedLayout = true;
@@ -177,19 +174,51 @@ internal static class ScreenButtonsOverlay
         }
     }
 
-    private static void PlaceCounter(Vector2 viewport, Rect2 orb)
+    internal static void StyleStep(Button button,bool undo)
     {
-        var left = _undoButton!.GetRect();
-        var right = _redoButton!.GetRect();
-        var size = _counter.View.Size;
+        button.CustomMinimumSize=new Vector2(ButtonWidth,ButtonHeight);
+        button.AddThemeFontSizeOverride("font_size",19);
+        foreach(var state in new[]{"normal","hover","pressed","disabled"}){
+            var style=button.GetThemeStylebox(state);
+            style.ContentMarginLeft=style.ContentMarginRight=4;
+        }
+        PlanIcons.Set(button,undo?PlanIcons.Mark.Undo:PlanIcons.Mark.Redo,22);
+        button.AddThemeConstantOverride("h_separation",4);
+    }
+
+    internal static void PlaceSteps(Button back,Button next,StepCounter count,Vector2 viewport,Rect2 orb)
+    {
+        back.Size=next.Size=new Vector2(ButtonWidth,ButtonHeight);
+        float dy=Mathf.Min(15,orb.Size.Y*.12f);
+        float y=orb.GetCenter().Y-ButtonHeight/2;
+        Vector2 left=new(orb.Position.X-ButtonWidth-Gap,y+dy);
+        Vector2 right=new(orb.End.X+Gap,y-dy);
+        if(left.X<Margin-1 || right.X+ButtonWidth>viewport.X-Margin){
+            left=new(Margin,orb.Position.Y-ButtonHeight-10);
+            right=new(Math.Max(orb.End.X+Gap,Margin+ButtonWidth+Gap),left.Y);
+        }
+        bool custom=UndoAndRestartConfig.ScreenUndoButtonPosition!=null || UndoAndRestartConfig.ScreenRedoButtonPosition!=null;
+        back.Position=Clamp(UndoAndRestartConfig.ScreenUndoButtonPosition is {} savedBack?savedBack*viewport:left,viewport);
+        next.Position=Clamp(UndoAndRestartConfig.ScreenRedoButtonPosition is {} savedNext?savedNext*viewport:right,viewport);
+        if(custom)PlaceCounter(viewport,orb,back,next,count);
+        else count.View.Position=new Vector2(orb.GetCenter().X-count.View.Size.X/2,orb.Position.Y-count.View.Size.Y-9);
+    }
+
+    private static void PlaceCounter(Vector2 viewport, Rect2 orb,Button back,Button next,StepCounter count)
+    {
+        var left = back.GetRect();
+        var right = next.GetRect();
+        var size = count.View.Size;
         float x = (left.GetCenter().X + right.GetCenter().X - size.X) / 2;
         x = Mathf.Clamp(x, Margin, Math.Max(Margin, viewport.X - size.X - Margin));
         float y = Math.Min(left.Position.Y, right.Position.Y) - size.Y - 8;
+        if (Math.Abs(left.Position.Y-right.Position.Y)<5 && Math.Abs(left.GetCenter().X-right.GetCenter().X)>=left.Size.X+size.X+Gap)
+            y=left.GetCenter().Y-size.Y/2;
         if (new Rect2(x, y, size.X, size.Y).Intersects(orb.Grow(6)))
             y = orb.Position.Y - size.Y - 8;
         if (y < Margin)
             y = Math.Max(left.End.Y, right.End.Y) + 8;
-        _counter.View.Position = new Vector2(x, Mathf.Clamp(y, Margin, Math.Max(Margin, viewport.Y - size.Y - Margin)));
+        count.View.Position = new Vector2(x, Mathf.Clamp(y, Margin, Math.Max(Margin, viewport.Y - size.Y - Margin)));
     }
 
     private static Vector2 Viewport() => NGame.Instance?.GetViewportRect().Size ?? new Vector2(1920f, 1080f);
@@ -201,7 +230,7 @@ internal static class ScreenButtonsOverlay
             Mathf.Clamp(position.Y, Margin, Math.Max(Margin, viewport.Y - ButtonHeight - Margin)));
     }
 
-    private static Rect2? EnergyOrbRect()
+    internal static Rect2? EnergyOrbRect()
     {
         Control? container = NCombatRoom.Instance?.Ui?.EnergyCounterContainer;
         if (container == null || !GodotObject.IsInstanceValid(container) || !container.IsVisibleInTree())
@@ -232,8 +261,10 @@ internal static class ScreenButtonsOverlay
         {
             button.Text = isUndo ? UndoText.Get("input_undo") : UndoText.Get("input_redo");
             UiStyle.ApplyGameFont(button, FontType.Bold);
-            button.AddThemeFontSizeOverride("font_size", 21);
+            button.AddThemeFontSizeOverride("font_size", 18);
             PlanUi.Style(button);
+
+            StyleStep(button,isUndo);
         }
 
         DragState drag = new();
@@ -290,7 +321,7 @@ internal static class ScreenButtonsOverlay
 
             drag.Dragging = true;
             button.Position = Clamp(drag.ButtonStart + delta, Viewport());
-            PlaceCounter(Viewport(), EnergyOrbRect() ?? new Rect2(100f,806f,128f,128f));
+            PlaceCounter(Viewport(), EnergyOrbRect() ?? new Rect2(100f,806f,128f,128f),_undoButton!,_redoButton!,_counter);
             button.AcceptEvent();
         }
     }

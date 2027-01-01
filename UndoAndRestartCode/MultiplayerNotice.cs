@@ -15,12 +15,12 @@ internal static class MultiplayerNotice
     private static bool pending;
     private static bool resumingInvite;
     private const string Table = "main_menu_ui";
-    private const string Title = "PREVIOUS_PLAN_EXPERIMENTAL.title";
-    private const string Body = "PREVIOUS_PLAN_EXPERIMENTAL.body";
-    private const string Continue = "PREVIOUS_PLAN_EXPERIMENTAL.continue";
+    private const string Title = "PREVIOUS_PLAN_COOP.title";
+    private const string Body = "PREVIOUS_PLAN_COOP.body";
+    private const string Continue = "PREVIOUS_PLAN_COOP.continue";
 
     // Only intercept entry from the main menu. Returning from a lobby should
-    // not prompt a second time, and the original first-run warning still runs.
+    // not prompt a second time, and the original first-run notice still runs.
     [HarmonyPrefix, HarmonyPatch(typeof(NMainMenu),nameof(NMainMenu.OpenMultiplayerSubmenu),new[]{typeof(NButton)})]
     private static bool OnMenu(NMainMenu __instance)
     {
@@ -66,7 +66,7 @@ internal static class MultiplayerNotice
             LocManager.Instance.GetTable(Table).MergeWith(new Dictionary<string,string>{
                 [Title]=UndoText.Get("notice_title"),
                 [Body]=UndoText.Get("notice_body"),
-                ["PREVIOUS_PLAN_EXPERIMENTAL.cancel"]=UndoText.Get("cancel"),
+                ["PREVIOUS_PLAN_COOP.cancel"]=UndoText.Get("cancel"),
                 [Continue]=UndoText.Get("continue")
             });
             popup=NGenericPopup.Create();
@@ -75,7 +75,7 @@ internal static class MultiplayerNotice
             var closed=new TaskCompletionSource<bool>();
             popup.TreeExited+=()=>closed.TrySetResult(false);
             var answer=popup.WaitForConfirmation(new LocString(Table,Body),new LocString(Table,Title),
-                new LocString(Table,"PREVIOUS_PLAN_EXPERIMENTAL.cancel"),new LocString(Table,Continue));
+                new LocString(Table,"PREVIOUS_PLAN_COOP.cancel"),new LocString(Table,Continue));
             var result=await Task.WhenAny(answer,closed.Task);
             bool accepted=await result;
             if(ReferenceEquals(modals.OpenModal,popup))modals.Clear();

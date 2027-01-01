@@ -17,14 +17,23 @@ internal sealed class StepCounter
     private Tween? pulse;
     private (int current,int total) value = (-1,-1);
 
-    internal StepCounter(Node parent)
+    internal StepCounter(Node parent,bool joined=false)
     {
         UiStyle.ApplyGameFont(View,FontType.Bold);
         View.AddThemeFontSizeOverride("font_size",19);
         View.AddThemeColorOverride("font_color",new Color("ffdf94"));
-        var box = PlanUi.Box("0b202ff2","997d4d",12);
-        box.ContentMarginTop = box.ContentMarginBottom = 3;
-        View.AddThemeStyleboxOverride("normal",box);
+
+        var background=PlanUi.Box("0b1923","6a6048",joined?0:10);
+        background.ShadowSize=0;
+        background.ContentMarginTop=background.ContentMarginBottom=2;
+        if(joined){
+            background.BorderWidthLeft=background.BorderWidthRight=0;
+            View.CustomMinimumSize=new Vector2(82,44);
+            View.SizeFlagsVertical=Control.SizeFlags.Fill;
+        }
+        View.AddThemeStyleboxOverride("normal",background);
+        View.AddThemeConstantOverride("outline_size",2);
+        View.AddThemeColorOverride("font_outline_color",new Color("161113"));
         parent.AddChild(View);
         Set(0,0);
     }

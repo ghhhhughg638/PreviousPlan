@@ -58,6 +58,9 @@ internal sealed class CombatSnapshot
     private readonly RunHistorySnapshot _runHistory;
     private readonly CombatVisualSnapshot _visuals;
 
+    internal (int Round, string Health) Preview(Creature player) =>
+        (_roundNumber, _creatures.TryGetValue(player, out var c) ? c.Health : "—");
+
     public string Reason { get; }
     public bool IsManualRestoreTarget => _currentSide == CombatSide.Player &&
                                          !_playerActionsDisabled &&
@@ -432,6 +435,9 @@ internal sealed class CombatSnapshot
         }
         SovereignBladeVfxSync.Refresh(_players.Keys);
         await RefreshCreatureUiAsync(cancellationToken);
+        // Restoring the captured HP fields bypasses the top bar's change events.
+        var hp=NRun.Instance?.GlobalUi?.TopBar?.Hp;
+        if(hp!=null && hp.HasMethod("UpdateHealth")) hp.Call("UpdateHealth",0,0);
         RefreshPileEvents();
         RefreshPileCounters();
         NotifyCombatStateChanged();
@@ -1791,6 +1797,7 @@ internal sealed class CombatSnapshot
     private sealed class CreatureState
     {
         private readonly uint? _combatId;
+        internal string Health => $"{_currentHp} / {_maxHp}";
         private readonly int _currentHp;
         private readonly int _maxHp;
         private readonly int _block;

@@ -124,6 +124,11 @@ internal static class UndoRedoPatches
 
     private static bool ShouldIgnoreHotkeys()
     {
+        // Let deck, settings and dialogue screens own navigation keys.
+        // Preserve dedicated choice and last-chance rewind handlers.
+        if (NRun.Instance != null && !LastChance.Active && !CardChoiceCheckpointService.HasActiveChoice &&
+            (HudLayout.Blocked || (CombatManager.Instance.IsInProgress &&
+             MegaCrit.Sts2.Core.Nodes.Screens.Map.NMapScreen.Instance?.IsOpen == true))) return true;
         Control? focused = NGame.Instance?.GetViewport()?.GuiGetFocusOwner();
         if (focused == null)
         {

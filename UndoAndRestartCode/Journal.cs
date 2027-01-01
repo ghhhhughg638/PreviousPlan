@@ -67,6 +67,7 @@ internal static partial class Journal
     [HarmonyPrefix,HarmonyPatch(typeof(RunManager),nameof(RunManager.CleanUp))]
     static void Clear()
     {
+        historyMap=null;
         if(Busy) return;
         FlushCloud();
         ResetPaths(); Cursor=-1; queued=null; floor=null; beforeRoll=null; working=0; Revision++;
@@ -78,6 +79,7 @@ internal static partial class Journal
     });
     [HarmonyPrefix,HarmonyPatch(typeof(RunManager),nameof(RunManager.EnterRoom))]
     static void Enter(AbstractRoom room) => Guard(()=>{
+        if(!ReferenceEquals(room,historyMap)) historyMap=null;
         if(Busy || !Solo || room is MapRoom) return;
         var json=beforeRoll; beforeRoll=null; queued=null; floor=null;
         if(json==null || room.IsPreFinished){if(matching) Rejoin("room"); return;}
@@ -102,6 +104,7 @@ internal static partial class Journal
     }
     [HarmonyPostfix,HarmonyPatch(typeof(NMapScreen),nameof(NMapScreen.Open))]
     static void OpenMap(NMapScreen __instance,bool isOpenedFromTopBar) => Guard(()=>{
+        ProtectHistoryMap(__instance);
         if(!isOpenedFromTopBar && __instance.IsTravelEnabled && !R.IsChangingRooms) SaveMap();
     });
     [HarmonyPrefix,HarmonyPatch(typeof(NMapScreen),nameof(NMapScreen.TravelToMapCoord))]

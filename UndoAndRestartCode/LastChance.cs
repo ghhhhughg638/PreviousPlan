@@ -25,6 +25,9 @@ internal static partial class UndoRedoManager
         return -1;
     }
 
+    internal static (int Round,string Health) PreviewSafePoint(int index,Creature player) =>
+        Checkpoints[index].Snapshot.Preview(player);
+
     internal static async Task Revive(CombatState state, int index)
     {
         var target = Checkpoints[index];
@@ -151,32 +154,9 @@ internal static class LastChance
             if (!Current()) return;
             layer = new CanvasLayer { Layer=110, Name="PreviousPlanChoice" };
             NRun.Instance!.AddChild(layer);
-            var shade = new ColorRect {Color=new Color(0.025f,0.04f,0.07f,0.82f),MouseFilter=Control.MouseFilterEnum.Stop};
-            layer.AddChild(shade);
-            shade.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-            var box = new VBoxContainer();
-            shade.AddChild(box);
-            box.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
-            box.GrowHorizontal = box.GrowVertical = Control.GrowDirection.Both;
-            box.AddThemeConstantOverride("separation",18);
-            var title = new Label {Text=UndoText.Get("mod_title"),HorizontalAlignment=HorizontalAlignment.Center};
-            UiStyle.ApplyGameFont(title,FontType.Bold);
-            title.AddThemeFontSizeOverride("font_size",42);
-            title.AddThemeColorOverride("font_color",new Color("ffda89"));
-            box.AddChild(title);
-            Button Add(string text, bool primary=false) {
-                var b = new Button {Text=text,CustomMinimumSize=new Vector2(460,66),FocusMode=Control.FocusModeEnum.None};
-                UiStyle.ApplyGameFont(b,FontType.Bold);
-                b.AddThemeFontSizeOverride("font_size",24);
-                PlanUi.Style(b,primary); box.AddChild(b); return b;
-            }
-            var back = Add(UndoText.Get("wait_combat"),true);
-            back.Disabled=true;
-            var end = Add(UndoText.Get("accept_death"));
-            PlanUi.Reveal(box);
             bool undo=false;
-            back.Pressed += ()=>undo=true;
-            end.Pressed += ()=>accept=true;
+            var target=UndoRedoManager.PreviewSafePoint(index,state.Players[0].Creature);
+            var prompt=new DefeatPanel(layer,index,target.Round,target.Health,()=>undo=true,()=>accept=true);
             int idle=0;
             run.ActionQueueSet.CancelNonExecutingActionsForPlayer(state.Players[0].NetId);
             while (!accept && !undo && Current())
@@ -186,14 +166,12 @@ internal static class LastChance
                 if (!CombatManager.Instance.IsInProgress && run.ActionExecutor.CurrentlyRunningAction == null && run.ActionQueueSet.IsEmpty)
                     idle++;
                 else idle=0;
-                back.Disabled = idle<5;
-                back.Text=back.Disabled ? UndoText.Get("wait_combat") : UndoText.Get("revive");
+                prompt.Ready(idle>=5);
             }
             if (!Current()) return;
             if (undo && !accept)
             {
-                end.Disabled=back.Disabled=true;
-                back.Text=UndoText.Get("restoring");
+                prompt.Restoring();
                 ReflectionUtil.SetRequiredField(turn,"<IsInProgress>k__BackingField",true);
                 try {
                     await UndoRedoManager.Revive(state,index);
@@ -201,8 +179,7 @@ internal static class LastChance
                     return;
                 } catch(Exception ex) {
                     MainFile.Logger.Error($"PreviousPlan restore failed: {ex}");
-                    back.Text=UndoText.Get("restore_error");
-                    end.Disabled=false;
+                    prompt.Failed();
                     while (!accept && Current()) await GodotFrames.NextProcessFrameAsync();
                 }
             }

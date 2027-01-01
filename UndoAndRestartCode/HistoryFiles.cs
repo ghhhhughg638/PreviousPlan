@@ -35,6 +35,7 @@ internal static partial class Journal
     record IndexData(int Format,string Game,List<RoomData> Floors,List<Entry> Nodes,List<int> Tips,int Active,int Cursor,long Stamp=0);
 
     static void ResetPaths(){
+        actDrawings.Clear();
         ResetSync();Paths.Clear();Paths.Add(new());Active=0;Cursor=-1;
         Bookmark=BookmarkPath=-1;matching=false;folder=null;blobs.Clear();warned=false;
     }
