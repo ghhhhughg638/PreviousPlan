@@ -228,7 +228,7 @@ internal static class PlanUi
             var h=Make(rows,f.Name+"    "+group.Count(),()=>{
                 expanded=expanded==f?null:f;rev=-1;
             },19,show);
-            PlanIcons.Set(h,show?PlanIcons.Mark.Down:PlanIcons.Mark.Right,18);
+            PlanIcons.SetFloor(h,f.Name,show);
             h.Alignment=HorizontalAlignment.Left;h.ClipText=true;
             if(!show) continue;
             var items=new VBoxContainer();rows.AddChild(items);

@@ -126,7 +126,7 @@ internal static class UndoText
         }
     }
 
-    private static void LoadLanguageFile(
+    internal static void LoadLanguageFile(
         string language,
         Dictionary<string, string> destination,
         bool required)

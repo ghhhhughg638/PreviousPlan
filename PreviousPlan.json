@@ -3,7 +3,7 @@
   "name": "上一步计划 | PreviousPlan",
   "author": "ghhhhughg638 · Based on Undo And Restart by yuudong2",
   "description": "撤销、重做、历史分支与跨幕回溯。支持多人战斗回溯与房主授权。\nUndo, redo and revisit earlier Acts. Supports co-op combat rewind with host permissions.\n简体中文 · 繁體中文 · English · 日本語 · 한국어",
-  "version": "1.5.5",
+  "version": "1.5.6",
   "min_game_version": "0.111.1",
   "extra_dlls": ["PreviousPlan.Beta.dll"],
   "has_pck": false,

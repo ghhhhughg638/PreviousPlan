@@ -5,7 +5,7 @@ namespace UndoAndRestartCode;
 // Shapes share a 24-unit grid. Rasterize once per display size on the Godot thread.
 internal static class PlanIcons
 {
-    internal enum Mark { Undo, Redo, History, Fork, Restart, Stairs, Map, Door, Choice, Coin, Sword, Card, Flask, Hourglass, Down, Right, Check }
+    internal enum Mark { Undo, Redo, History, Fork, Restart, Stairs, Map, Door, Choice, Coin, Sword, Card, Flask, Hourglass, Down, Right, Check, Boss, Elite, Rest, Treasure, Shop }
     private static readonly Dictionary<(Mark,int),Texture2D> Cache = new();
 
     private static string Art(Mark mark) => mark switch
@@ -22,6 +22,11 @@ internal static class PlanIcons
         Mark.Sword => """<path fill="#95b9cc" stroke="#d2e2eb" d="M7 13 17 3l5-1-1 5-10 10Z"/><path d="m5 11 8 8m-4-4-6 6m-1-2 3 3"/>""",
         Mark.Card => """<path stroke="#84b8e7" fill="#254660" d="m3 5 13-3 5 17-13 3Z"/><path fill="#efd69e" d="m11 8 4 3-2 5-4-3Z"/>""",
         Mark.Flask => """<path fill="#305e58" d="M8 3h8m-7 0v6a7 7 0 1 0 6 0V3"/><path fill="#77dec5" stroke="none" d="M7 14q3-2 6 0t4 0a5 5 0 1 1-10 0"/>""",
+        Mark.Boss => """<path fill="#d96353" stroke="#ffb083" stroke-width="1.5" d="M2 5l6 6 4-9 4 9 6-6-3 13H5Z"/><path d="M6 21h12"/><path fill="#ffe8a1" stroke="none" d="m12 10 2.5 3-2.5 3-2.5-3Z"/>""",
+        Mark.Elite => """<path fill="#8860ae" stroke="#d9b4ff" stroke-width="1.6" d="M2 3l6 5 4-2 4 2 6-5-2 11-4 6H8l-4-6Z"/><path stroke="#fff1b6" d="m6 12 3 2m9-2-3 2"/>""",
+        Mark.Rest => """<path fill="#ea713d" stroke="#ffbc65" stroke-width="1.4" d="M12 1q8 7 7 12l2-3q1 9-9 9Q2 18 5 7l3 4Z"/><path fill="#fff3a1" stroke="none" d="M12 8q8 10 0 10-6 0 0-10Z"/><path stroke="#c99b71" d="m4 19 15 3M5 22l15-3"/>""",
+        Mark.Treasure => """<path fill="#aa682b" stroke="#ffda75" stroke-width="1.6" d="M2 20V9q0-5 5-5h10q5 0 5 5v11Zm0-10h20M6 5v14M18 5v14"/><path stroke="#fff4ae" d="M11 10h2v4h-2Z"/>""",
+        Mark.Shop => """<path fill="#305e55" stroke="#8cd9b2" stroke-width="1.7" d="M4 10v11h16V10M2 10l3-7h14l3 7q-3 4-6 0-4 4-8 0-3 4-6 0ZM9 4l-1 6m7-6 1 6"/><path stroke="#f7d58d" d="M10 20v-5h4v5"/>""",
         Mark.Down => """<path d="m5 9 7 7 7-7"/>""",
         Mark.Right => """<path d="m9 5 7 7-7 7"/>""",
         Mark.Check => """<path fill="#f7d281" stroke="none" d="m12 1 10 11-10 11L2 12Z"/><path stroke="#153442" d="m8 12 3 3 5-6"/>""",
@@ -64,6 +69,40 @@ internal static class PlanIcons
         if(image.LoadSvgFromString(svg,3)!=Error.Ok) return null;
         image.Resize(size,size,Image.Interpolation.Lanczos);
         return Cache[(mark,size)]=ImageTexture.CreateFromImage(image);
+    }
+
+    // Saved floor names retain the language in use when the room was entered.
+    static readonly Lazy<Dictionary<string,Mark>> FloorNames = new(() => {
+        var names=new Dictionary<string,Mark>(StringComparer.Ordinal);
+        var kinds=new Dictionary<string,Mark> {
+            ["combat"]=Mark.Sword, ["boss"]=Mark.Boss, ["elite"]=Mark.Elite,
+            ["shop"]=Mark.Shop, ["treasure"]=Mark.Treasure, ["rest"]=Mark.Rest,
+            ["start_map"]=Mark.Map, ["room"]=Mark.Door
+        };
+        foreach(var lang in new[]{"eng","zhs","zht","jpn","kor"}){
+            var texts=new Dictionary<string,string>();
+            UndoText.LoadLanguageFile(lang,texts,false);
+            foreach(var (key,mark) in kinds)
+                if(texts.TryGetValue(key,out var text))names[text.Trim()]=mark;
+        }
+        return names;
+    });
+    static readonly Dictionary<(Mark,bool),Texture2D> FloorIcons=new();
+    internal static void SetFloor(Button button,string name,bool open){
+        var label=name[(name.IndexOf('·')+1)..].Trim();
+        var mark=FloorNames.Value.GetValueOrDefault(label,Mark.Choice);
+        var arrow=open?Mark.Down:Mark.Right;
+        if(!FloorIcons.TryGetValue((mark,open),out var icon)){
+            var svg=$"""<svg xmlns="http://www.w3.org/2000/svg" width="44" height="24" viewBox="0 0 44 24"><g fill="none" stroke="#e7c17b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(0 3) scale(.75)">{Art(arrow)}</g><g transform="translate(20 0)">{Art(mark)}</g></g></svg>""";
+            using var image=new Image();
+            if(image.LoadSvgFromString(svg,3)!=Error.Ok){Set(button,arrow,18);return;}
+            image.Resize(44,24,Image.Interpolation.Lanczos);
+            FloorIcons[(mark,open)]=icon=ImageTexture.CreateFromImage(image);
+        }
+        button.Icon=icon;
+        button.IconAlignment=HorizontalAlignment.Left;
+        button.AddThemeConstantOverride("icon_max_width",44);
+        button.AddThemeConstantOverride("h_separation",7);
     }
 
     internal static void Set(Button b, Mark mark, int size=22)
